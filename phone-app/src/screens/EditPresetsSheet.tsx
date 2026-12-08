@@ -172,6 +172,60 @@ export default function EditPresetsSheet({
 
   return (
     <BottomSheet open={visible} onClose={onClose ?? noop} topGap={56} toEnd={isError}
+      // 11/26: 저장 단추가 화면 아래에 가리지 않게 스크롤 밖 아래에 고정
+      footer={
+        <>
+      {/* 버튼 */}
+      <View style={styles.actions}>
+        <RippleButton
+          style={[styles.actionPrimary, actionsDisabled && styles.actionDisabled]}
+          rippleColor={color['on-ink']}
+          onPress={onMove}
+          disabled={actionsDisabled}
+        >
+          <Image source={require('../../assets/icons/tab-pose.svg')} style={styles.actionIconPrimary} />
+          <Text style={styles.actionPrimaryText}>이 각도로 침대 움직이기</Text>
+        </RippleButton>
+        {isError ? (
+          <RippleButton
+            style={[styles.actionSecondary, retryDisabled && styles.actionDisabled]}
+            onPress={onRetry}
+            disabled={retryDisabled}
+          >
+            <Text style={styles.actionSecondaryText}>다시 시도</Text>
+          </RippleButton>
+        ) : (
+          <RippleButton
+            style={[styles.actionSecondary, isSaved && styles.actionSecondarySaved, actionsDisabled && !isSaved && !isSaving && styles.actionDisabled]}
+            onPress={onSaveOnly}
+            disabled={actionsDisabled || isSaving || isSaved}
+          >
+            {isSaving ? (
+              <Animated.View style={[styles.spinner, { transform: [{ rotate: spin }] }]} />
+            ) : (
+              <Image
+                source={require('../../assets/images/save-angle.png')}
+                style={[styles.actionIconSecondary, isSaved && styles.actionIconSecondarySaved]}
+                contentFit="contain"
+              />
+            )}
+            <Text style={[styles.actionSecondaryText, isSaved && styles.actionSecondaryTextSaved]}>
+              {isSaving ? (waitKind === 'delete' ? '삭제 중…' : '저장 중…') : isSaved ? '저장되었어요' : '각도만 저장 (침대는 그대로)'}
+            </Text>
+          </RippleButton>
+        )}
+        {isError && (
+          <RippleButton style={styles.actionCancel} onPress={onCancel}>
+            <Text style={styles.actionCancelText}>취소</Text>
+          </RippleButton>
+        )}
+        {(isError || !!note) && (
+          <Text style={styles.saveNote}>{isError ? '연결이 원활하지 않아요. 다시 시도해 주세요' : note}</Text>
+        )}
+        <DeleteRow show={hasDefaultAngle} disabled={actionsDisabled} onPress={onDeleteSaved} />
+      </View>
+        </>
+      }
       // 헤더. 손잡이와 함께 잡고 끌어내리면 시트 전체가 내려간다
       header={
         <View style={styles.shead}>
@@ -235,55 +289,6 @@ export default function EditPresetsSheet({
         />
       </View>
 
-      {/* 버튼 */}
-      <View style={styles.actions}>
-        <RippleButton
-          style={[styles.actionPrimary, actionsDisabled && styles.actionDisabled]}
-          rippleColor={color['on-ink']}
-          onPress={onMove}
-          disabled={actionsDisabled}
-        >
-          <Image source={require('../../assets/icons/tab-pose.svg')} style={styles.actionIconPrimary} />
-          <Text style={styles.actionPrimaryText}>이 각도로 침대 움직이기</Text>
-        </RippleButton>
-        {isError ? (
-          <RippleButton
-            style={[styles.actionSecondary, retryDisabled && styles.actionDisabled]}
-            onPress={onRetry}
-            disabled={retryDisabled}
-          >
-            <Text style={styles.actionSecondaryText}>다시 시도</Text>
-          </RippleButton>
-        ) : (
-          <RippleButton
-            style={[styles.actionSecondary, isSaved && styles.actionSecondarySaved, actionsDisabled && !isSaved && !isSaving && styles.actionDisabled]}
-            onPress={onSaveOnly}
-            disabled={actionsDisabled || isSaving || isSaved}
-          >
-            {isSaving ? (
-              <Animated.View style={[styles.spinner, { transform: [{ rotate: spin }] }]} />
-            ) : (
-              <Image
-                source={require('../../assets/images/save-angle.png')}
-                style={[styles.actionIconSecondary, isSaved && styles.actionIconSecondarySaved]}
-                contentFit="contain"
-              />
-            )}
-            <Text style={[styles.actionSecondaryText, isSaved && styles.actionSecondaryTextSaved]}>
-              {isSaving ? (waitKind === 'delete' ? '삭제 중…' : '저장 중…') : isSaved ? '저장되었어요' : '각도만 저장 (침대는 그대로)'}
-            </Text>
-          </RippleButton>
-        )}
-        {isError && (
-          <RippleButton style={styles.actionCancel} onPress={onCancel}>
-            <Text style={styles.actionCancelText}>취소</Text>
-          </RippleButton>
-        )}
-        {(isError || !!note) && (
-          <Text style={styles.saveNote}>{isError ? '연결이 원활하지 않아요. 다시 시도해 주세요' : note}</Text>
-        )}
-        <DeleteRow show={hasDefaultAngle} disabled={actionsDisabled} onPress={onDeleteSaved} />
-      </View>
     </BottomSheet>
   );
 }

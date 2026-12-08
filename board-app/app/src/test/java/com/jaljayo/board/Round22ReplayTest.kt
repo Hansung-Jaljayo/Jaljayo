@@ -21,7 +21,7 @@ import java.time.LocalDateTime
 // 지금 시각은 2026-11-16(월) 오후 3시, 앞 대답 뒤 20초(부르는 말 + 말하기)가 지난 때로 본다. 되물으면 "응"까지 이어 넣는다.
 // 결과는 round22/board/replay_latest.json. 이 시험의 통과는 재생이 오류 없이 돌았다는 뜻이고 오답이 고쳐졌다는 뜻이 아니다.
 class Round22ReplayTest {
-    private val dir = File("${System.getProperty("user.home")}/GoodNight/ai-training-v5/reports/next-step-1107/round22/board")
+    private val dir = File(System.getProperty("user.home") + "/GoodNight/ai-training-v5/reports/next-step-1107/round22/board")
     private val spec = Spec(File("src/main/assets/spec_v09.json").readText())
     private val t0 = LocalDateTime.of(2026, 11, 16, 15, 0).atZone(KST).toInstant().toEpochMilli()
     private var nowMs = t0

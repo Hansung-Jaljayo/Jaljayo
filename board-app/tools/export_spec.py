@@ -3,7 +3,7 @@
 import json, sys, pathlib
 sys.dont_write_bytecode = True
 ver = sys.argv[1]
-sys.path.insert(0, '/Users/lumos/Jaljayo/ai')
+sys.path.insert(0, '~/Jaljayo/ai')
 S = __import__(f'spec.{ver}.spec', fromlist=['SPEC'])
 out = {'end': S.END,
        'spec': {f'{t}|{c or ""}': [[n, k] for n, _, k in fs] for (t, c), fs in S.SPEC.items()},

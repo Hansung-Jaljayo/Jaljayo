@@ -37,13 +37,14 @@ class Round21BoardTest {
         val r = say(q.state, "9시 4분", "<maum_2>(type=time, value=09:04)<maum_end>")
         assertTrue(r.say, r.say.endsWith("아홉 시 사 분인가요?"))
         assertFalse(r.say, r.say.contains("오전인지 오후인지"))
-        // 오전·오후까지 말하면 바로 맞춘다
-        val r2 = say(q.state, "오전 9시 4분", "<maum_2>(type=time, value=am_09:04)<maum_end>")
-        assertEquals(LocalTime.of(9, 4), r2.state.alarms.single().time)
+        // 오전·오후까지 말하면 바로 맞춘다(11/23, 11-61: 날짜 없는 시각은 오늘이라 시험 시각 오후 5시보다 뒤인 오후로 바꿈)
+        val r2 = say(q.state, "오후 9시 4분", "<maum_2>(type=time, value=pm_09:04)<maum_end>")
+        assertEquals(LocalTime.of(21, 4), r2.state.alarms.single().time)
     }
 
     @Test fun leaveBedAlarmWithoutSensorWarns() {
-        val out = "<maum_1>(command=set, date=none, ampm=am, time=07:00, time_type=absolute, type=leave_bed, repeat=none, days=none, confirm=no)<maum_end>"
+        // 11/23(11-61): 날짜 없는 오전 일곱 시는 오늘이라 시험 시각(오후 5시)엔 이미 지남. 내일로 말한 것으로 바꿈
+        val out = "<maum_1>(command=set, date=tomorrow, ampm=am, time=07:00, time_type=absolute, type=leave_bed, repeat=none, days=none, confirm=no)<maum_end>"
         val no = say(flat.copy(sensorOk = false), "오전 일곱 시 침대에서 나와야 꺼지는 알람", out)
         assertTrue(no.say, no.say.endsWith(Rules.NO_SENSOR_LEAVE))
         val ok = say(flat, "오전 일곱 시 침대에서 나와야 꺼지는 알람", out)

@@ -1,0 +1,180 @@
+{
+ "schema": "v0.9",
+ "dataset_revision": "round24",
+ "schema_revision": "decisions-93-2026-11-24",
+ "description_revision": "compact-93-2026-11-24",
+ "actions": 88,
+ "query_format": "[상태] s [앞 질문] q [앞 대답] r [말] u",
+ "count": 102414,
+ "dev_count": 1000,
+ "dev_prev_count": 189,
+ "dev_prev_with_reply": 106,
+ "max_seq_len": 2048,
+ "max_tokens": {
+  "train": 1109,
+  "dev": 1093,
+  "dev_prev": 1073
+ },
+ "truncated": {
+  "train": 0,
+  "dev": 0
+ },
+ "steps_source": "~/Jaljayo/ai/train/train-v24-ans.yaml",
+ "batch_size": 32,
+ "grad_accum": 2,
+ "epochs": 8,
+ "max_steps": 12808,
+ "steps_per_epoch": 1601,
+ "batches_per_epoch": 3201,
+ "last_batch_rows": 14,
+ "field_values_zero_in_train": [
+  "maum_0 reserve date=+2",
+  "maum_0 reserve date=next_weekday",
+  "maum_1 skip until=today",
+  "maum_1 enable create=yes",
+  "maum_2 select_alarm target=all",
+  "maum_0 reserve_undo date=+2",
+  "maum_0 reserve_undo date=next_weekday",
+  "maum_0 reserve_angles date=+2",
+  "maum_0 reserve_angles date=next_weekday",
+  "maum_0 reserve_adjust date=+2",
+  "maum_0 reserve_adjust date=next_weekday"
+ ],
+ "sources": {
+  "train": [
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/train_round24_base.jsonl",
+    "sha256": "f7838d4761c2c1bbd0e2721373ec26b340925773622f5b9df8661193ed188a8d"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y01.jsonl",
+    "sha256": "49c2a095b5058421ec3b9be9e48a3ce5532df624710fe6bf522c1c5d348674c2"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y02.jsonl",
+    "sha256": "9a101c13080b2d4268b7b0ebd9a626f516f8c2bbb5bff18ae6f4ac8325731c9c"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y03.jsonl",
+    "sha256": "777044fb4a491d160f6b268b2a8a4cf3ffea32a07add3cd68280c7c31ba66da9"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y04.jsonl",
+    "sha256": "5b7b9f7ccc78c3fe416752f530a116f62c60972abae7796faeb4ba2967086eec"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y05.jsonl",
+    "sha256": "ad6e29da1f60ea1c2ae5c773dc5f0bbdb9b193c8fd1d3eec55ae5861f87c1c4a"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y06.jsonl",
+    "sha256": "f99c8625c57060783ffcd49dbbd5a0f42efb4cccf5932150ead0038912a9f3ad"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y07.jsonl",
+    "sha256": "1746deb25587ab75a2c4697026e908f12e9dfba44e7e4f543d8a6daa37e18b80"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y08.jsonl",
+    "sha256": "409356d16401f143742fcaca919949d2e4da511328ec0c5a3057c442ce82d3e7"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y09.jsonl",
+    "sha256": "16d2c6db4cffbe26060628ad744c86daf7943c5fc98430e4109a62a223a2fcc6"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y10.jsonl",
+    "sha256": "64c779e33bea9b853ce3eff5dda6332480937ddae837258d10986f6ff62bdd1c"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y11.jsonl",
+    "sha256": "bb56a1271f78c9096f4c3ca5bae757b77ea0b82e5d233957a5c49221314d163d"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y12.jsonl",
+    "sha256": "15547e57f894a7c02c7c0a52317ef844ac73624c225c4ffec0e80e66f7ed0055"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y13.jsonl",
+    "sha256": "e38df5dca60bebd3e783420b43b1b7b01b16212b51e9ec8d210dd883ea873831"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y14.jsonl",
+    "sha256": "0de8d564988e57f8298ec955b64311fb1617fc2b41764b95daa357fa43c55f7d"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y15.jsonl",
+    "sha256": "db482555f9c5ddb80f770bf5eafe5b63cb500d718c1ffeb8dafb8816ea20164f"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y16.jsonl",
+    "sha256": "14ecf7d8bb1f3a7d97a42e2f2b835f8b1a6ae2b10bea09428b0356d863c806ff"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y17.jsonl",
+    "sha256": "d2253326cee09bf696f9dba6540261f5ff2c93576cb0440f716ec4bde0f72467"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y18.jsonl",
+    "sha256": "5c18625f1fea4a1638f97b3cb71c0f44b585290dee1bb2580a98af6568b6fb44"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y19.jsonl",
+    "sha256": "a99dc44e9afd509a0d46cd81cca5ed3c59b424cf4f8da541f15a47bafe30f75d"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y20.jsonl",
+    "sha256": "9015a5031076c91485c76b4b83098611ab801e52ab64bf9c8ff007c40d784a2c"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y21.jsonl",
+    "sha256": "92f718fa10ca875845bdc017e7c692a93a5dba603402ed1daed8386d367435f6"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y22.jsonl",
+    "sha256": "ac110f78b3bfc57e49d659227bb0a729a64cb264f91071a3043ba552700e9dc8"
+   },
+   {
+    "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y23.jsonl",
+    "sha256": "692b4087cdbe6d2cf9d18bc23b34756366bea6c58341051f6159ff0f2b247851"
+   }
+  ],
+  "dev": {
+   "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/exam/epoch.jsonl",
+   "sha256": "241559093ac607cc790b51c42f77111fdd62892fa86bd8743e684cee307a0907"
+  },
+  "dev_prev": {
+   "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/exam/prev.jsonl",
+   "sha256": "07f90f60e03af3f2d925f031f21c9d9fb090e88dc26d78cbfdd95a7ff88b65cf"
+  }
+ },
+ "files": {
+  "README.md": "6d5d4bdede4934aab190bdb2aa9a4c0e4f8d4f163b91a87001ac5ada0945d8a7",
+  "dev.jsonl": "241559093ac607cc790b51c42f77111fdd62892fa86bd8743e684cee307a0907",
+  "dev_ids.jsonl": "9d1e0f5fac471a733d910f6b215895411fc16a6ace7813a633ba82f3b6d47d67",
+  "dev_prev.jsonl": "07f90f60e03af3f2d925f031f21c9d9fb090e88dc26d78cbfdd95a7ff88b65cf",
+  "dev_prev_ids.jsonl": "e927d05bfc338bb574c5d1406ff5aaf8775a35ffe55377673bf814211a4781f1",
+  "dev_prev_text.jsonl": "46ae71cd21246568be0b7f5396ad57fa3781b68e64e5f21e4e922488fde02b8a",
+  "dev_text.jsonl": "e20f722b417cfeefb942d107238c5a21c6939cb0659acc0bcb0facbd2001a615",
+  "length_report.json": "6c6affc1214f3ed81426e957d8dc482142b5ffc30247244e7204b0c8dfa727c8",
+  "spec/v09/README.md": "920f992b4513060bb60e9a5e0748cb68e6f70d8c501ee1a4920ef18fdb2fd08f",
+  "spec/v09/REVISION_STATUS.md": "b20a7f7ac131b0dd3467e08761f0e4ccbea11de11b33511717212271686932a5",
+  "spec/v09/RULE_TABLE_1110.md": "aa30f5fc4a6ae857937e587457471ee5a7c8b3c1f1756b21dde8a56fc43af0bc",
+  "spec/v09/RULE_TABLE_1111.md": "66eaf0d308f37e61a362bd1106818dd1e47c48abb66163653af6446eb345379d",
+  "spec/v09/__init__.py": "dfb2b04d977f1a6705da498bf6c83a414849f1254133d2f0b9d295233b6bc768",
+  "spec/v09/action_policy_82.py": "95234351ed05ae2dc0d4a154902e164ec83363f7565d43add1142b01547cc8d9",
+  "spec/v09/actions.py": "6a45410a974e55b95460f61e5eaef4737954b9fc7e7a4cf7002145b9aaf8ad23",
+  "spec/v09/check.py": "d2a9c03a86bc75a04f68a518e8aa1876fa2d99a0ce752e17404682a62a281f5f",
+  "spec/v09/compact_description.py": "6396143547ee821a58b5ff84331efde682ecc68db31d1b8867ee406a88d37701",
+  "spec/v09/context_extensions.py": "12389446fa14599919851c2e5b8ad71021cc0c3b86096b54c55e193cb2281371",
+  "spec/v09/explain.py": "94dc0f7870dad9aacb8d1491b7fef6b95f078c3187ed070d861c520dc4e0a355",
+  "spec/v09/legacy_check.py": "6074ec240153dedf3ba2d1c948baf3084f7bfd50f8ab2d78965cf81d0808914b",
+  "spec/v09/legacy_explain.py": "95949483367e6d01bbbba5011dfcd9a585b6340bee86070b417b78819075c121",
+  "spec/v09/legacy_spec.py": "2513d999b49cdbe81d8cfa3c3528f23092f7bcedd7ee233f5dbc7ec48cfbde12",
+  "spec/v09/spec.py": "8d93838c2f6bd79b29da99649e551b342dee5310d70715bc97987d8d05ab62c6",
+  "spec/v09/undo_policy.py": "8ab971e5868ceef9bca8a9147d0c2842cc8a20590ac6b86d3f8fdcfd2fb5dd44",
+  "train.jsonl": "e0b0c4c824e9be70498af4ba8d5f5ba64ee42de7d9e1ca6aadf00320ad6ed14d",
+  "train_ids.jsonl": "e7900b900e2c7936eee1a7bdab627254cb8987768e9a6ca91dc891287bb16528",
+  "train_text.jsonl": "8a20fbeca1cb6c3cdb0f2ad474d1c3dd83a815b0062f052ce1232dbac33bdfae"
+ }
+}

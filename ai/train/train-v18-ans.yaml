@@ -1,0 +1,23 @@
+# 18차(11/12): 17차와 같은 설정(손실은 정답 줄만, seed 777), 데이터 v0.9-round18-1112. 17차 학습 자료 + 17차 원인 보고서 4절 채우기 415줄 + 11/12 새 명령 둘(이름 묻기, 말소리 크기) 채우기 1,598줄(말소리 크기는 10단계·칸 수·단계 포함), 기존 80줄 정답 고침.
+# 걸음 수: manifest steps_8_epochs. --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round18-1112
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 6152
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-84-2026-11-12
+loss_target: answer

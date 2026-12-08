@@ -156,17 +156,27 @@ class BoardService : Service() {
             nano = com.jaljayo.board.net.UsbNano(this, { log(it) }) { line -> main.execute { nanoLine(line) } }.also { it.start() }   // 11/19 보드 USB에 꽂은 침대 버튼·압력 센서
             val dir = "/data/local/tmp/jaljayo_llm"
             // 16차 모델을 먼저 쓴다. 없으면 이전 모델
-            val gguf = listOf("$dir/v22-ans-q8_0.gguf", "$dir/v21-ans-q8_0.gguf", "$dir/v20-ans-q8_0.gguf", "$dir/v16-ans-q8_0.gguf", "$dir/v09-avg-hjln-q8_0.gguf","$dir/v08-7-best-q8_0.gguf", "$dir/v08-7-ep2-q8_0.gguf").first { File(it).exists() }
-            modelName = File(gguf).name
+            val gguf = listOf("$dir/v24-ans-q8_0.gguf", "$dir/v22-ans-q8_0.gguf", "$dir/v21-ans-q8_0.gguf", "$dir/v20-ans-q8_0.gguf", "$dir/v16-ans-q8_0.gguf", "$dir/v09-avg-hjln-q8_0.gguf","$dir/v08-7-best-q8_0.gguf", "$dir/v08-7-ep2-q8_0.gguf").first { File(it).exists() }
+            // 11/26: 24차 NPU 묶음(마음AI 양자화)이 보드에 있으면 NPU로 돌린다. 못 켜면 지금까지처럼 CPU(llama.cpp)로
+            val npuDir = "/data/local/tmp/npu24"
+            val npu = File("$npuDir/llama32_hf_v68.bin").exists() && File(applicationInfo.nativeLibraryDir, "libgenie_server.so").exists()
+            modelName = if (npu) "v24-ans-npu" else File(gguf).name
             com.jaljayo.board.model.Prompt.forModel(modelName)   // 11/15: 21차부터 입력에 [앞 대답] 칸
             log("모델 입력 모양: ${com.jaljayo.board.model.Prompt.FORMAT}")
-            model = LlamaServerModel(File(applicationInfo.nativeLibraryDir, "libllama_server.so"), gguf)
             log("모델 불러오는 중: $modelName")
-            model.start()
+            model = if (npu) try {
+                com.jaljayo.board.model.GenieNpuModel(File(applicationInfo.nativeLibraryDir, "libgenie_server.so"), npuDir).also { it.start() }
+            } catch (e: Exception) {
+                Log.e(TAG, "NPU 모델을 못 켜서 CPU로 돌려요", e); log("NPU 모델을 못 켜서 CPU로 돌려요: ${e.message}")
+                modelName = File(gguf).name
+                LlamaServerModel(File(applicationInfo.nativeLibraryDir, "libllama_server.so"), gguf).also { it.start() }
+            } else LlamaServerModel(File(applicationInfo.nativeLibraryDir, "libllama_server.so"), gguf).also { it.start() }
             log("목소리 불러오는 중")
+            com.jaljayo.board.audio.AudioOut.start()   // 11/21 에코 제거: 보드 소리를 모두 한 길로 낸다(못 열면 예전처럼 소리마다 따로)
             speaker = Speaker(this) { speaking -> speakingNow = speaking; muteMic() }
             log("음성 인식 불러오는 중")
-            listener = Listener(assets) { text, ms, nm, kind -> heard(text, ms, typed = false, nm, kind) }.also { it.onBarge = { t, nm -> bargeIn(t, nm) }; it.takeBackFragment = { takeBackFragment() }; it.expectAnswer = { state.pending != null || (state.ringing != null && state.question != null) }; it.recDir = getExternalFilesDir("rec"); it.contDir = getExternalFilesDir("cont") }   // 11/14: 받아쓰기 비교용 녹음
+            // 11/21 에코 제거가 켜져 있으면 보드가 말하는 중에 들은 말도 평소 판정기로 받아 여기로 온다. 부르는 말이면 말을 멈추고(bargeInNow), 아니면 평소처럼 처리
+            listener = Listener(assets) { text, ms, nm, kind -> if (listener.aecOn && speakingNow) main.execute { if (!bargeInNow(text, nm)) heard(text, ms, typed = false, nm, kind) } else heard(text, ms, typed = false, nm, kind) }.also { it.nearOnly = nearOn; it.onBarge = { t, nm -> bargeIn(t, nm) }; it.takeBackFragment = { takeBackFragment() }; it.expectAnswer = { state.pending != null || (state.ringing != null && state.question != null) }; it.recDir = getExternalFilesDir("rec"); it.contDir = getExternalFilesDir("cont") }   // 11/14: 받아쓰기 비교용 녹음
             if (state.ward) Thread({ setupNameScorer() }, "name-scorer").start()   // 11/15 병원용 이름 점수(처음 한 번 모델 복사)
             listener.start()
             main.scheduleWithFixedDelay({ tick() }, 0, 50, TimeUnit.MILLISECONDS)
@@ -183,8 +193,11 @@ class BoardService : Service() {
     }
 
     // ---------- 들은 말 처리 ----------
-    private fun heard(raw: String, asrMs: Long, typed: Boolean, nm: NameScorer.Result? = null, kind: Int = Listener.PLAIN) = main.execute {
+    private fun heard(raw0: String, asrMs: Long, typed: Boolean, nm: NameScorer.Result? = null, kind: Int = Listener.PLAIN) = main.execute {
         if (!ready) return@execute
+        // 11/26: 받아쓰기가 말끝을 겹쳐 적은 것("다 올려려")을 받자마자 하나로 고친다(화면·기록·모델 입력 모두). 전에는 두뇌 안에서만 고쳤다
+        val raw = Brain.unstutter(raw0)
+        if (raw != raw0) Log.i(TAG, "받아쓰기가 겹쳐 적은 말끝을 고쳤어요: \"$raw0\" → \"$raw\"")
         // 11/16: 덜 끝난 말을 처리하던 중 이어진 말과 합친 것. 앞말은 이미 듣는 창 안에서 받았고 띠링도 냈다
         val merged = kind == Listener.MERGED && fragTaken
         fragTaken = false
@@ -195,7 +208,11 @@ class BoardService : Service() {
         @Suppress("NAME_SHADOWING") val nm = if (echo) null else nm
         if (echo && norm != Hearing.normalize(raw)) Log.i(TAG, "대답 끝에 걸친 보드 목소리를 지웠어요: \"${Hearing.normalize(raw)}\" → \"$norm\"")
         if (norm.isEmpty() && nm?.fruit == null) return@execute
-        // 11/14 병원용: "<과일> 침대"가 "잘자요"와 같은 부르는 말이다(띠링 → 이름 넣은 대답 → 8초 듣기, 뒤에 붙은 말은 버림. 잘자요와 같은 방식).
+        // 11/23(11-63): 계속 울리는 알람이 울리는 동안에는 말을 받지 않는다(버튼으로만 끔)
+        // 11/26: 알람 시각 직전에 시작한 말("잘자요")을 알람이 울린 뒤 알아들어 띠링·8초 기다림으로 알람이 멈췄다. 알람이 울리기 시작한 뒤에는 그 전에 시작한 말을 버린다
+        if (state.ringing != null && !typed && ::listener.isInitialized && listener.lastStartWall < ringStartWall) { turn(raw, "", "", "알람이 울리기 전에 시작한 말이라 버리고 알람을 계속 울려요.", asrMs, 0, bed = null); return@execute }
+        if (state.ringing?.type == "continuous" && !typed) { turn(raw, "", "", "계속 울리는 알람이 울리는 중이라 말을 받지 않았어요. 침대 버튼으로 꺼요.", asrMs, 0, bed = null); return@execute }
+        // 11/14 병원용: "<과일> 침대"가 "잘자요"와 같은 부르는 말이다(띠링 → 이름 넣은 대답 → 8초 듣기, 뒤에 붙은 말은 버림. "잘자요랑 같은 거 그대로").
         // 병원 시연은 보드 하나가 침대 여러 대를 맡는다. 부른 이름의 침대로 바꾸고, 이어지는 명령은 그 침대에만 적용한다. 이 병실에 없는 이름이면 대답하지 않는다
         // 11/15: 병원용 이름은 받아쓴 글자 대신 소리 점수(NameScorer)로 정한다. 점수기가 없을 때(직접 친 글, 불러오기 실패)만 글자로 찾는다
         val wardCall = if (!state.ward) null
@@ -220,39 +237,61 @@ class BoardService : Service() {
         // 다음 말을 8초 동안 부르는 말 없이 듣는다. 소리가 나는 동안은 마이크를 끈다
         if (h.woke) {
             fragText = null; fragWaiting = false
+            // 11/26: 움직이는 중에 다시 부르면 다 움직인 뒤 할 결과 말("평평하게 맞췄어요")을 지운다.
+            // 이름 대답 바로 뒤에 결과 말이 끼어들어 그때 한 명령을 놓쳤다. 침대는 계속 움직이고 결과는 화면 각도로 보인다
+            if (state.moving && state.after.isNotEmpty()) { Log.i(TAG, "움직이는 중에 다시 불러 결과 말(${state.after})을 지웠어요"); state = state.copy(after = "") }
             // 11/14 보드 시험: 물은 뒤 대답 전에 "잘자요"부터 하면 기다리는 10초가 지나 질문이 닫혔다. 묻는 중이면 기다리는 시간을 다시 10초로
             if (state.pending != null) { pendingUntil = now() + 10_000; askLimit = maxOf(askLimit, pendingUntil + 5_000) }
             if (state.ward) {
                 // 11/15: 병원용은 "네, 사과 침대예요" → 띠링 → 명령. 띠링이 "이제 말하세요" 신호(가정용과 같은 뜻)
-                // 11/17: 시각을 잃은 채 켜졌고 맞춰 둔 알람이 있으면, 켜진 뒤 처음 부를 때 한 번만 대답 뒤에 안내를 붙이고 다 말한 뒤 듣는다
-                val notice = clockNoticeOnce()
-                val ans = "네, ${callName(state.name)} 침대예요" + (notice?.let { ". $it" } ?: "")
+                // 11/23(개선점 20): 시계를 잃은 뒤 처음 부를 때 붙이던 시계 안내는 뺐다. 알람을 맞추거나 바꾸려 할 때만 두뇌가 안내한다(화면 표시는 그대로)
+                val ans = "네, ${callName(state.name)} 침대예요"
                 wardAck(ans)
-                turn(raw, "", ans, "부르는 이름을 들었어요. 이름을 넣어 답한 뒤 띠링을 내고 다음 말을 기다려요.${if (notice != null) " 시계를 잃은 뒤 처음 불러 알람 안내를 붙였어요." else ""}${if (text.isNotEmpty()) " 함께 들은 \"$text\"는 버렸어요." else ""}", asrMs, 0); return@execute
-            }
-            val notice = clockNoticeOnce()
-            if (notice != null) {
-                // 가정용은 평소 대답 없이 띠링만 내므로, 띠링 → 안내 → 다 말한 뒤 듣기
-                ding(chime); nextNotBefore = System.currentTimeMillis() + chime.durationMs
-                ackText = notice; ackEndWall = Long.MAX_VALUE
-                say(notice) { ackEndWall = System.currentTimeMillis(); openListen(earlyMs = 1000) }
-                turn(raw, "", notice, "부르는 말을 들었어요. 시계를 잃은 뒤 처음 불러 알람 안내를 한 뒤 다음 말을 기다려요.", asrMs, 0); return@execute
+                turn(raw, "", ans, "부르는 이름을 들었어요. 이름을 넣어 답한 뒤 띠링을 내고 다음 말을 기다려요.${if (text.isNotEmpty()) " 함께 들은 \"$text\"는 버렸어요." else ""}", asrMs, 0); return@execute
             }
             openListen()
             ding(chime)
             turn(raw, "", "", "부르는 말을 들었어요(띠링). 다음 말을 기다려요.${if (text.isNotEmpty()) " 함께 들은 \"$text\"는 버렸어요." else ""}", asrMs, 0); return@execute
         }
         // 정지 말은 부르는 말 없이도, 모델을 거치지 않고 바로 멈춘다
-        brain.quickStop(state, text)?.let { t ->
+        brain.quickStop(state, text)?.let { t0 ->
             epoch.incrementAndGet()
-            apply(t, reply = true); turn(raw, "모델을 거치지 않음", t.say, t.note, asrMs, 0); return@execute
+            // 11/24 "36·24에서 멈췄다면서 화면은 38·25": 보드가 아는 각도는 0.2초 전 값이라 침대가 그 사이 더 움직였다.
+            // 침대(시연 화면·실제 침대)가 붙어 있으면 "그 자리에 서라"만 보내고, 침대가 실제로 멈춘 각도를 받은 뒤 그 숫자로 말한다(tick의 stopAnnounce)
+            val defer = state.moving && activeLink() != null
+            val t = if (defer) t0.copy(say = "", state = t0.state.copy(target = Brain.stopAt(state.angles))) else t0   // 11/26: 침대에도 5도 자리를 보낸다
+            if (defer) { stopAnnounceAt = System.currentTimeMillis(); stopFrom = state.moveStart }
+            apply(t, listenAfter = !defer, reply = !defer); turn(raw, "모델을 거치지 않음", t.say, if (defer) "멈춤을 보냈어요. 침대가 멈춘 각도를 받은 뒤 말해요." else t.note, asrMs, 0); return@execute   // 11/23(개선점 18): 멈춘 뒤에도 이름 없이 이어 받는다
+        }
+        // 11/26 "백삼십삼이 정답인데 못 알아들음": 덧셈 문제를 묻는 중 숫자 말뿐인 대답은 보드가 직접 숫자로 읽는다(모델이 세 자리 수를 unclear로 냈다)
+        if (state.ringing != null && state.question != null && !typed) answerQuick(text, state.question!!.let { it.first + it.second })?.let { n ->
+            val out = "<maum_2>(type=number, value=$n)<maum_end>"
+            val cmd = (spec.parse(out) as? Spec.Result.Ok)?.cmd ?: return@let null
+            epoch.incrementAndGet()
+            val t = brain.handleSafely(state, text, cmd, out)
+            apply(t, listenAfter = true, reply = true); syncAlarmSound()
+            turn(raw, "모델을 거치지 않음(덧셈 답 숫자)", t.say, t.note, asrMs, 0); return@execute
+        }
+        // 11/26: 알람이 울리는 중 끄는 말·미루는 말은 모델(약 5초)을 거치지 않고 바로 처리한다(덧셈 알람은 두뇌가 문제를 풀라고 안내)
+        if (state.ringing != null && !typed) ringingQuick(text)?.let { (cmd, out) ->
+            epoch.incrementAndGet()
+            val t = brain.handleSafely(state, text, cmd, out)
+            apply(t, listenAfter = true, reply = true); syncAlarmSound()
+            turn(raw, "모델을 거치지 않음(알람 중 끄기·미루기)", t.say, t.note, asrMs, 0); return@execute
         }
         // 덧셈 알람의 답을 기다리는 중에도 부르는 말 없이 듣는다
         val answering = state.ringing != null && state.question != null
         // 11/14: 결과가 늦게 나와도(긴 말, 숫자 다시 읽기) 말을 시작한 때가 듣는 창 안이면 받는다
         val startedInWindow = !typed && wakeEndWall > 0 && listener.lastStartWall in wakeOpenWall..wakeEndWall
-        val listening = merged || typed || alwaysListen || h.woke || now() < wakeUntil || startedInWindow || state.pending != null || answering
-        if (!listening) { turn(raw, "", "", "부르는 말이 없어 듣지 않았어요.", asrMs, 0); return@execute }
+        // 11/26: 알람이 울리는 중에는 끄는 말("알람 꺼", "꺼 줘", "그만", "일어났어")을 부르는 말 없이 받는다
+        val offWhileRinging = state.ringing != null && Regex("(꺼|끄|그만|멈춰|정지|일어났|깼어)").containsMatchIn(norm.replace(" ", ""))
+        val listening = merged || typed || alwaysListen || h.woke || now() < wakeUntil || startedInWindow || state.pending != null || answering || offWhileRinging
+        if (!listening) {
+            // 11/26: 부른 뒤 바로 한 말을 버린 원인을 보려고 그 순간의 듣기 창·말하는 중 여부를 남긴다
+            val wall = System.currentTimeMillis()
+            Log.i(TAG, "듣기 창 밖: 창 남은 ${wakeUntil - now()}ms, 말 시작 ${if (::listener.isInitialized) listener.lastStartWall - wall else 0}ms, 창 열림 ${wakeOpenWall - wall}ms~${wakeEndWall - wall}ms, 말하는 중 $speakingNow, 이름 대답 끝 ${if (ackEndWall == Long.MAX_VALUE) "아직" else "${ackEndWall - wall}ms"}")
+            turn(raw, "", "", "부르는 말이 없어 듣지 않았어요.", asrMs, 0); return@execute
+        }
         wakeUntil = 0; wakeEndWall = 0
         // 11/16: 덜 끝난 말("다리를")을 되물은 뒤 이어진 말이면 앞말을 붙여 한 문장으로 모델에 넘긴다("다리를 십오 도 올려 줘")
         val fragPrev = fragText?.takeIf { kind != Listener.FRAGMENT && now() < fragUntil }
@@ -268,6 +307,35 @@ class BoardService : Service() {
         if (!typed && !merged) { ding(understood); nextNotBefore = System.currentTimeMillis() + understood.durationMs }
         // 11/14 보드 시험: 둘 중 하나를 물은 뒤 '전자·앞에 거·마지막'이면 보드가 고르고, 예·아니오를 물은 뒤 '음'(응을 잘못 받아 적음)이면 '응'으로 받는다
         // 11/17: "다 올려·다 내려"류는 모델 출력과 상관없이 보드가 정한다(둘 다 끝까지·둘 다 0도, 앞 대답이 한 부위 일이면 그 부위)
+        // 11/26 "1분 뒤 알람 빠르게": "N분 뒤 알람 맞춰 줘"·"N시간 뒤 알람"처럼 지금부터 얼마 뒤 알람은 모델(4~5초)을 거치지 않고 보드가 읽는다.
+        // 시각을 직접 말한 알람(오전 일곱 시 등)·묻는 중·울리는 중·알람을 막은 병원은 지금처럼 모델 몫
+        if (!answering && state.pending == null && state.ringing == null && !alarmOff()) relAlarmQuick(text)?.let { mins ->
+            val hh = "%02d:%02d".format(mins / 60, mins % 60)
+            val out = "<maum_1>(command=set, date=none, ampm=none, time=$hh, time_type=relative, type=none, repeat=none, days=none, confirm=no)<maum_end>"
+            val cmd = (spec.parse(out) as? Spec.Result.Ok)?.cmd ?: return@let null
+            epoch.incrementAndGet()
+            val t = brain.handleSafely(state, text, cmd, out)
+            apply(t, listenAfter = true, reply = true)
+            turn(raw, "모델을 거치지 않음(얼마 뒤 알람) $out", t.say, t.note, asrMs, 0); return@execute
+        }
+        // 11/26: "이어 듣기 온/오프(켜/꺼)"는 모델을 거치지 않고 바로 바꾼다
+        Regex("^가까이듣기(?<v>온|켜|켜줘|켜요|오프|꺼|꺼줘|꺼요)$").matchEntire(text.replace(Regex("[\\s,.?!~]"), ""))?.let { m ->
+            val on = m.groups["v"]!!.value.let { it.startsWith("온") || it.startsWith("켜") }
+            setNear(on)
+            val t = com.jaljayo.board.brain.Turn(state, say = if (on) "가까이 듣기를 켰어요" else "가까이 듣기를 껐어요")
+            epoch.incrementAndGet(); apply(t, listenAfter = false, reply = true)
+            turn(raw, "모델을 거치지 않음(가까이 듣기)", t.say, "가까이 듣기 ${if (on) "켬" else "끔"}", asrMs, 0); return@execute
+        }
+        Regex("^이어듣기(?<v>온|켜|켜줘|켜요|오프|꺼|꺼줘|꺼요)$").matchEntire(text.replace(Regex("[\\s,.?!~]"), ""))?.let { m ->
+            val on = m.groups["v"]!!.value.let { it.startsWith("온") || it.startsWith("켜") }
+            setFollow(on)
+            val t = com.jaljayo.board.brain.Turn(state, say = if (on) "이어 듣기를 켰어요" else "이어 듣기를 껐어요")
+            epoch.incrementAndGet(); apply(t, listenAfter = false, reply = true)
+            turn(raw, "모델을 거치지 않음(이어 듣기)", t.say, "이어 듣기 ${if (on) "켬" else "끔"}", asrMs, 0); return@execute
+        }
+        // 11/26: "멈춰" 바로 다음 "다시·마저 내려"는 멈추기 전 목표까지(모델을 거치지 않음). 다른 말이면 이어 갈 목표를 지운다
+        if (!answering) brain.resume(state, text)?.let { t -> epoch.incrementAndGet(); apply(t, listenAfter = true, reply = true); turn(raw, "모델을 거치지 않음(멈춘 뒤 이어 가기)", t.say, t.note, asrMs, 0); return@execute }
+        if (state.resumeGoal != null) state = state.copy(resumeGoal = null)
         if (!answering) brain.allUpDown(state, text, prevReply.get(now()))?.let { t -> epoch.incrementAndGet(); apply(t, listenAfter = true, reply = true); turn(raw, "모델을 거치지 않음(다 올려·다 내려)", t.say, t.note, asrMs, 0); return@execute }
         // 11/17: 숫자 두 개 + 올려·내려에 "로"가 없으면 각각 그만큼 더(모델은 그 각도로 맞추는 쪽으로 냄)
         if (!answering) brain.twoAngleDelta(state, text)?.let { t -> epoch.incrementAndGet(); apply(t, listenAfter = true, reply = true); turn(raw, "모델을 거치지 않음(숫자 둘, 로 없음)", t.say, t.note, asrMs, 0); return@execute }
@@ -277,7 +345,7 @@ class BoardService : Service() {
             val t = brain.handleSafely(state, text, r.cmd, YES); apply(t, listenAfter = true, reply = true); turn(raw, "모델을 거치지 않음(응으로 받음)", t.say, t.note, asrMs, 0); return@execute
         }
         val my = epoch.get()
-        fragEpoch = if (kind == Listener.FRAGMENT) my else -1
+        fragEpoch = if (kind == Listener.FRAGMENT || (kind == Listener.PLAIN && !typed)) my else -1   // 11/26: 온전한 말도 처리 중에 이어 말하면 합쳐 다시 받는다
         // 11/16 보드 시험: 덜 끝난 말을 모델에 맡기면 "다리를"이 잡담으로 나와 엉뚱한 안내를 했다. 모델을 거치지 않고 보드가 직접 되묻는다.
         // 되묻기 전 1.5초 동안 이어진 말이 오면 합쳐 다시 받아쓴다(takeBackFragment). 되물은 뒤 이어진 말은 앞말을 붙여 받는다
         if (kind == Listener.FRAGMENT && !typed && state.pending == null && !answering) {
@@ -323,7 +391,7 @@ class BoardService : Service() {
                     is Spec.Result.Ok -> if (alarmOff() && Brain.makesAlarm(r.cmd)) Turn(state.copy(pending = null), say = AppApi.NO_ALARM, note = "알람 쓰기를 끈 병원이라 알람을 맞추지 않았어요.")
                         else brain.handleSafely(state, text, r.cmd, out)
                 }
-                // 11/11: 대답 뒤에는 더 듣지 않는다. 보드가 다시 말해 달라고 했을 때만 8초 기다린다(apply)
+                // 11/23(개선점 18): 대답 뒤 FOLLOW_MS 동안은 이름 없이 이어 말해도 받는다(apply). 다시 말해 달라고 했으면 8초
                 nextNotBefore = notBefore
                 apply(t, listenAfter = true, reply = true); turn(raw, out, t.say, t.note, asrMs, ms)
             }
@@ -342,6 +410,58 @@ class BoardService : Service() {
     }
     @Volatile private var fragWaiting = false   // 11/16: 덜 끝난 말을 되묻기 전 1.5초 기다리는 중
     @Volatile private var fragText: String? = null; @Volatile private var fragUntil = 0L   // 되물은 덜 끝난 말과 그 기한
+    /** 11/26: 알람이 울리는 중 바로 처리할 말. 미루기("오 분만 더", "십 분 뒤에 다시", "조금만 더 잘래")가 끄기보다 먼저 */
+    private fun ringingQuick(t0: String): Pair<com.jaljayo.board.brain.Command, String>? {
+        val t = t0.replace(" ", "")
+        if (t.isEmpty()) return null
+        val m = Regex("([일이삼사오육칠팔구십]+|\\d+)분").find(t)
+        if (m != null && Regex("(더|뒤|후|있다|이따|미뤄|미루)").containsMatchIn(t)) {
+            val mins = koMinutes(m.groupValues[1]) ?: return null
+            val hh = "%02d:%02d".format(mins / 60, mins % 60)
+            return com.jaljayo.board.brain.Command("maum_1", "delay_active", mapOf("time" to hh, "confirm" to "no")) to "<maum_1>(command=delay_active, time=$hh, confirm=no)<maum_end>"
+        }
+        if (Regex("(조금만더|좀만더|좀더잘|더잘래|더잘게|이따깨|있다깨|미뤄)").containsMatchIn(t))
+            return com.jaljayo.board.brain.Command("maum_1", "delay_active", mapOf("time" to "none", "confirm" to "no")) to "<maum_1>(command=delay_active, time=none, confirm=no)<maum_end>"
+        if (Regex("(꺼|끄|그만|정지|일어났|깼어)").containsMatchIn(t))
+            return com.jaljayo.board.brain.Command("maum_1", "off", emptyMap()) to "<maum_1>(command=off, target=none, target_ampm=none, target_days=none, date=none, target_type=none, target_order=none, confirm=no)<maum_end>"
+        return null
+    }
+    /** 덧셈 답: "백삼십삼", "133", "백삼십삼이요", "정답은 백삼십삼"처럼 숫자 말뿐이면 그 수. 다른 말이 섞이면 null(모델 몫).
+     *  "백삼십이요"는 132(이+요)일 수도 130(이요)일 수도 있어, 읽을 수 있는 값들 중 정답이 있으면 정답, 모두 같으면 그 값, 갈리면 null */
+    private fun answerQuick(t0: String, sum: Int): Int? {
+        var t = t0.replace(Regex("[\\s,.?!~]"), "")
+        for (p in listOf("정답은", "답은", "음", "어")) t = t.removePrefix(p)
+        if (t.isEmpty()) return null
+        val tails = listOf("", "요", "이요", "에요", "예요", "이에요", "이예요", "입니다", "이야", "야", "이지", "지", "맞지", "맞죠", "인가요", "인가")
+        val vals = tails.filter { t.endsWith(it) }.mapNotNull { tl ->
+            val core = t.removeSuffix(tl)
+            if (core.isEmpty()) null
+            else core.toIntOrNull() ?: if (Regex("^[영공일이삼사오육칠팔구십백]+$").matches(core)) com.jaljayo.board.brain.Brain.sinoNum(core) else null
+        }.filter { it in 0..9999 }.distinct()
+        return when { vals.isEmpty() -> null; sum in vals -> sum; vals.size == 1 -> vals[0]; else -> null }
+    }
+
+    /** "일 분 뒤에 알람 맞춰 줘", "10분 후 알람", "두 시간 뒤 알람 울려 줘", "알람 삼십 분 뒤에 맞춰 줘" → 분. 아니면 null */
+    private fun relAlarmQuick(t0: String): Int? {
+        val t = t0.replace(Regex("[\\s,.?!~]"), "").removePrefix("야")
+        val tail = "(맞춰|맞춰줘|맞춰줘요|맞춰주세요|맞춰줄래|해줘|해줘요|해주세요|설정해줘|켜줘|울려줘|울려주세요|부탁해)?"
+        val m = Regex("^(?<n>[일이삼사오육칠팔구십한두세네다섯여섯일곱여덟아홉열]+|\\d+)(?<u>분|시간)(뒤에|뒤|후에|후|있다가|있다)알람(을|좀)?$tail$").matchEntire(t)
+            ?: Regex("^알람(을|좀)?(?<n>[일이삼사오육칠팔구십한두세네다섯여섯일곱여덟아홉열]+|\\d+)(?<u>분|시간)(뒤에|뒤|후에|후|있다가|있다)$tail$").matchEntire(t)
+            ?: return null
+        val n = m.groups["n"]!!.value
+        return if (m.groups["u"]!!.value == "분") koMinutes(n)
+        else (n.toIntOrNull() ?: NATIVE_H[n] ?: com.jaljayo.board.brain.Brain.sinoNum(n))?.takeIf { it in 1..12 }?.let { it * 60 }
+    }
+    private val NATIVE_H = mapOf("한" to 1, "두" to 2, "세" to 3, "네" to 4, "다섯" to 5, "여섯" to 6, "일곱" to 7, "여덟" to 8, "아홉" to 9, "열" to 10, "열한" to 11, "열두" to 12)
+
+    private fun koMinutes(s: String): Int? {
+        s.toIntOrNull()?.let { return it }
+        val d = "일이삼사오육칠팔구"
+        var n = 0; var cur = 0
+        for (ch in s) { val i = d.indexOf(ch); if (i >= 0) cur = i + 1 else if (ch == '십') { n += (if (cur == 0) 1 else cur) * 10; cur = 0 } else return null }
+        return (n + cur).takeIf { it in 1..120 }
+    }
+
     /** 덜 끝난 말에 보드가 되묻는 말 */
     private fun fragQuestion(t: String): String {
         val x = t.replace(" ", "")
@@ -361,16 +481,19 @@ class BoardService : Service() {
     private fun apply(t0: Turn, listenAfter: Boolean = false, reply: Boolean = false) {
         val t = brain.recordAsked(state, t0)  // 이번에 묻는 질문 문장을 그대로 적어 둔다(다음 말의 모델 입력에 씀)
         state = stampAlarms(state, t.state)
+        // 11/26: 움직이기 시작하면 다 움직인 뒤 말할 문장을 미리 만들어 둔다(멈추자마자 말하게)
+        if (state.moving && state.after.isNotEmpty() && ::speaker.isInitialized) speaker.prefetch(com.jaljayo.board.brain.Brain.speakable(state.after))   // 말할 때와 같은 글(숫자를 한글로)로 만들어야 저장본이 맞음
         if (t.say.isNotEmpty()) {
             state = state.copy(lastSpeech = t.say)
             if (reply) prevReply.record(t.say, brain.waitingQuestion(state) != null, now())
             val asked = state.pending
-            // 묻는 게 걸려 있으면(pending) 그 대답을 기다리고, 걸린 건 없지만 다시 말해 달라고 했으면 8초 듣는다
-            val reopen = listenAfter && asked == null && Regex("(\\?|말씀해 주세요\\.?)$").containsMatchIn(t.say.trim())
+            // 묻는 게 걸려 있으면(pending) 그 대답을 기다리고, 걸린 건 없지만 다시 말해 달라고 했으면 8초 듣는다.
+            // 11/23(개선점 18): 그 밖의 대답도 끝난 뒤 FOLLOW_MS(6초) 동안 이름 없이 듣는다(11/11 "대답 뒤에는 듣지 않는다"를 바꿈)
+            val follow = if (listenAfter && asked == null) followMs(t.say).let { if (it == FOLLOW_MS) followNow() else it } else 0L
             val alarmRef = state.lastAlarmUntil
             val alarmLive = alarmRef >= now()   // 이번 턴이 알람 얘기였을 때만(오래전 알람을 다시 살리지 않음)
             say(t.say) {
-                if (reopen) openListen()
+                if (follow > 0) openListen(follow)   // 11/23: 6초 창도 말 없이 닫히면 끝나는 소리를 낸다
                 // 알람 얘기를 다 말한 뒤부터 10초 동안 "이 알람"을 받는다
                 if (alarmLive && state.lastAlarmUntil == alarmRef) { state = state.copy(lastAlarmUntil = now() + Brain.RECENT_MS) }
                 if (asked != null) { pendingUntil = now() + 10_000; askLimit = pendingUntil + 5_000; closeAsk(asked) }
@@ -380,7 +503,7 @@ class BoardService : Service() {
     }
 
     /** 11/15: 병원용 부름의 대답.
-     *  11/17: 띠링을 대답 앞으로 옮겼다("띠링 → 네, ○○ 침대예요"). 사람은 대답을 듣자마자 다음 말을 하니, 대답이 끝나는 즉시 듣기를 열고
+     * 11/17: 띠링을 대답 앞으로 옮겼다("띠링 → 네, ○○ 침대예요"). 사람은 대답을 듣자마자 다음 말을 하니, 대답이 끝나는 즉시 듣기를 열고
      *  대답 끝 1초 전부터 시작한 말도 받는다(Listener가 보드 말 끝 1초를 붙여 줌). 붙은 보드 목소리("…침대예요")는 stripAckEcho가 지운다 */
     private fun wardAck(ans: String) {
         ding(chime); nextNotBefore = System.currentTimeMillis() + chime.durationMs
@@ -388,12 +511,10 @@ class BoardService : Service() {
         say(ans) { ackEndWall = System.currentTimeMillis(); openListen(earlyMs = 1000) }
     }
 
-    /** 11/17: 보드가 시각을 잃었고(껐다 켬) 맞춰 둔 알람이 있으면 알람이 멈춘 상태. 화면에 늘 보이고, 켜진 뒤 처음 부를 때 한 번 말한다 */
+    /** 11/17: 보드가 시각을 잃었고(껐다 켬) 맞춰 둔 알람이 있으면 알람이 멈춘 상태. 화면에 늘 보인다(11/23: 부를 때 말하던 안내는 뺌) */
     private fun clockLost(): Boolean = !state.timeValid && !alarmOff() && (listOf(state) + beds.values).any { b -> b.alarms.any { it.enabled } }
-    @Volatile private var clockTold = false
     /** 11/17: 보드 화면 시계. 앱이 시각을 받았으면 앱 시계(안드로이드 시계 + 맞춘 차이), 아직 못 받았으면 null */
     fun screenTime(): Long? = if (::clock.isInitialized && state.timeValid) clock.now() else null
-    private fun clockNoticeOnce(): String? = if (!clockTold && clockLost()) { clockTold = true; CLOCK_NOTICE } else null
 
     @Volatile private var ackText = ""
     @Volatile private var ackEndWall = 0L
@@ -458,20 +579,22 @@ class BoardService : Service() {
 
     /** 11/11: 말하는 중에 "잘자요"를 들으면 말과 하던 일(생각 중인 결과, 묻던 것, 움직임)을 멈추고 다시 듣는다.
      *  울리는 알람은 그대로 둔다. 보드 대답 자체에 "잘자요"가 들어 있으면(앱 이름) 자기 목소리라 무시한다 */
-    private fun bargeIn(raw: String, nm: NameScorer.Result? = null) = main.execute {
+    private fun bargeIn(raw: String, nm: NameScorer.Result? = null) = main.execute { bargeInNow(raw, nm) }
+    /** 부르는 말이라 말을 멈췄으면 true(main 줄에서 부른다) */
+    private fun bargeInNow(raw: String, nm: NameScorer.Result? = null): Boolean {
         val nr = Hearing.normalize(raw)
         // 11/15: 병원용은 소리 점수로 이름만 부른 말인지 본다(이름 뒤에 글자가 나온 칸이 없어야 함)
         val call = if (!state.ward) null
             else if (nm != null) nm.fruit?.takeIf { callKey(it) != null && nm.after == 0 }?.let { FruitMatch.Called(it, "") }
             else FruitMatch.match(nr)?.takeIf { callKey(it.fruit) != null && it.rest.isEmpty() }
         val mine = if (state.ward) call != null else Hearing.wakeOnly(nr)
-        if (!speakingNow || !mine) return@execute
+        if (!speakingNow || !mine) return false
         // 11/15 보드 실측: 보드가 "네, 포도 침대예요"라고 말하는 소리를 스스로 "포충야"로 듣고 이름 점수가 포도로 잡았다. 지금 하는 말에 그 이름이 들어 있으면 자기 목소리로 본다
-        if (call != null && speaker.text.replace(" ", "").contains("${call.fruit}침대")) { Log.i(TAG, "말하는 중 들은 \"${call.fruit} 침대\"는 지금 보드가 하는 말에 들어 있어 자기 목소리로 봤어요"); return@execute }
-        if (call != null && state.ringing != null && callKey(call.fruit) != state.name) return@execute   // 11/15: 울리는 동안에는 울리는 침대 이름만
-        if (call != null && state.ringing == null && nightNow()) return@execute   // 11/19: 밤 시간에는 이름 부르기를 받지 않는다
+        if (call != null && speaker.text.replace(" ", "").contains("${call.fruit}침대")) { Log.i(TAG, "말하는 중 들은 \"${call.fruit} 침대\"는 지금 보드가 하는 말에 들어 있어 자기 목소리로 봤어요"); return true }
+        if (call != null && state.ringing != null && callKey(call.fruit) != state.name) return true   // 11/15: 울리는 동안에는 울리는 침대 이름만
+        if (call != null && state.ringing == null && nightNow()) return true   // 11/19: 밤 시간에는 이름 부르기를 받지 않는다
         call?.let { c -> callKey(c.fruit)?.let { switchTo(it) } }
-        if (speaker.text.replace(" ", "").contains("잘자")) return@execute
+        if (speaker.text.replace(" ", "").contains("잘자")) return true
         speaker.cancel()
         epoch.incrementAndGet()
         var s = state.copy(pending = null, after = "")
@@ -479,24 +602,23 @@ class BoardService : Service() {
         state = s
         if (state.ward) wardAck("네, ${callName(state.name)} 침대예요") else { openListen(); ding(chime) }
         turn(raw, "", "", "말하는 중에 부르는 말을 들어 말을 멈추고 하던 일도 멈췄어요. 다음 말을 기다려요.", 0, 0); publishState()
+        return true
     }
 
     /** 8초 동안 부르는 말 없이 듣는다("잘자요" 뒤, 다시 말해 달라고 한 뒤). 아무 말이 없으면 꺼지는 소리를 낸다(묻는 중이면 내지 않음) */
-    private fun openListen(ms: Long = 8000, earlyMs: Long = 0) {
+    // chimeOnClose: 아무 말 없이 닫힐 때 꺼지는 소리를 낼지(11/23: 대답 뒤 6초 창도 소리를 냄)
+    private fun openListen(ms: Long = 8000, earlyMs: Long = 0, chimeOnClose: Boolean = true) {
         val w = now() + ms; wakeUntil = w
         // 11/15: earlyMs만큼 앞에서 시작한 말도 받는다(병원용 띠링 직전에 말을 시작해도 버리지 않게)
         wakeOpenWall = System.currentTimeMillis() - earlyMs; wakeEndWall = System.currentTimeMillis() + ms
-        main.schedule({ closeListen(w, w + 15_000) }, ms, TimeUnit.MILLISECONDS)
+        main.schedule({ closeListen(w, w + 15_000, chimeOnClose) }, ms, TimeUnit.MILLISECONDS)
     }
 
     /** 11/14 보드 시험: 8초 안에 말을 시작해 말이 길면 끝나기 전에 듣기가 닫혀 버려졌다. 지금 말하는 중이면 말이 끝날 때까지(최대 15초 더) 연다 */
-    private fun closeListen(w: Long, limit: Long) {
+    private fun closeListen(w: Long, limit: Long, chime: Boolean = true) {
         if (wakeUntil != w) return
-        if (::listener.isInitialized && listener.inSpeech && now() < limit) {
-            val w2 = now() + 2000; wakeUntil = w2; wakeEndWall = System.currentTimeMillis() + 2000
-            main.schedule({ closeListen(w2, limit) }, 500, TimeUnit.MILLISECONDS); return
-        }
-        wakeUntil = 0; if (state.pending == null && !speakingNow && !dingNow) ding(offChime)
+        // 11/26: 잡음이 계속 말처럼 들려 듣기 창이 끝없이 늘어났다. 8초가 지나면 소리가 나든 말든 닫는다(8초 안에 시작한 말은 startedInWindow로 끝까지 받음)
+        wakeUntil = 0; if (chime && state.pending == null && !speakingNow && !dingNow) ding(offChime)
     }
 
     /** 버튼으로 알람을 멈춘 뒤 대답을 시작하기까지 쉬는 시간 */
@@ -524,20 +646,34 @@ class BoardService : Service() {
         val s = state
         // 지금 부른 침대. 침대 제어부(시연 화면, 나중에는 실제 침대)가 붙어 있으면 돌려준 각도를 쓰고, 없으면 시뮬레이션으로 센다.
         // 11/17: 붙었다가 끊긴 침대는 움직이는 척하지 않고 그 자리에서 멈춘 것으로 본다(WardLinks.step)
-        val st = com.jaljayo.board.net.WardLinks.step(s, activeLink(), activeLost(), sim, 0.05) { r -> if (r == "error") log("${if (s.ward) "${s.name} 침대" else "침대"}가 오류를 알렸어요") }
+        var stoppedNow = false
+        val st = com.jaljayo.board.net.WardLinks.step(s, activeLink(), activeLost(), sim, 0.05) { r -> if (r == "error") log("${if (s.ward) "${s.name} 침대" else "침대"}가 오류를 알렸어요"); if (r == "stopped") stoppedNow = true }
         state = st
+        // 11/24: "멈춰" 뒤 침대가 멈춘 각도를 받았으면(또는 1.5초 안에 소식이 없으면 아는 각도로) 그 숫자로 말한다
+        if (stopAnnounceAt > 0 && (stoppedNow || System.currentTimeMillis() - stopAnnounceAt > 1500)) {
+            stopAnnounceAt = 0
+            val a = brain.stopSay(stopFrom ?: st.angles, Brain.stopAt(st.angles))
+            state = state.copy(lastSpeech = a)
+            prevReply.record(a, false, now())
+            log("멈춘 자리: 머리 ${"%.1f".format(st.angles.head)}도, 다리 ${"%.1f".format(st.angles.leg)}도${if (stoppedNow) "" else "(침대 소식 없음)"}")
+            say(a) { if (followNow() > 0) openListen(followNow()) }; speech(a, curBed()); publishState()
+        }
         if (s.moving) {
             if (!st.moving && st.after.isNotEmpty()) {  // 다 움직였으면 결과를 말한다
                 val a = st.after
                 state = st.copy(after = "", lastSpeech = a)
                 prevReply.record(a, false, now())   // 다 움직인 뒤 말하는 결과도 사람 말에 한 대답이다
-                say(a); publishState()
+                say(a) { if (followNow() > 0) openListen(followNow()) }; publishState()   // 11/23(개선점 18): 다 움직인 뒤 결과를 말한 뒤에도 이름 없이 이어 받는다
                 speech(a, curBed())
             } else if (now() - lastPublish > 150 || !st.moving) publishState()
         } else if (st != s) publishState()   // 멈춤·오류로 침대가 멈춘 자리를 받아들였다
         val snoozed = state.snoozeAt != null
         // 11/19: 알람 쓰기를 끈 병원이면 알람을 울리지 않는다(예약은 그대로 소리 없이 움직임)
         if (alarmOff()) Unit else if (beds.isNotEmpty()) wardRing() else brain.dueAlarm(state)?.let { t ->
+            ringStartCleanup()
+            firstRingPending = true
+            ringStartWall = System.currentTimeMillis()
+            ringDueAt = t.state.ringing?.lastFired?.let { java.time.ZonedDateTime.of(it, java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli() } ?: now()
             apply(t); turn("", "", "", t.note, 0, 0)
             if (!snoozed || state.snoozeAt != null) liftOnRing()   // 미룬 알람이 다시 울릴 때는 더 올리지 않는다
         }
@@ -587,6 +723,11 @@ class BoardService : Service() {
     /** 알람이 울리는 동안(답을 기다리는 동안 빼고) 소리를 내고, 소리가 나는 동안은 말을 듣지 않는다 */
     private var ringCycleAt = 0L       // 11/15: 알람 10초 울림 → 5초 듣기를 되풀이하는 주기의 시작
     private var ringHold = false
+    @Volatile private var firstRingPending = false
+    private var wasRinging = false
+    // 11/26 "알람 시각이 되면 무조건 알람부터": 알람이 울리기 시작한 벽시계. 이보다 먼저 시작한 말은 버린다
+    @Volatile private var ringStartWall = 0L
+    private var ringDueAt = 0L
     private fun syncAlarmSound() {
         val r = state.ringing
         if (r == null) ringCycleAt = 0L else if (ringCycleAt == 0L) ringCycleAt = now()
@@ -596,10 +737,42 @@ class BoardService : Service() {
         // 11/19: 문제를 낸 뒤에는 소리를 계속 꺼 두지 않고 같은 주기를 탄다. 묻고 난 직후는 5초 듣기부터 시작하고, 그동안 못 맞히면 다시 10초 울린다
         if (ringHold && !hold && r != null) ringCycleAt = if (state.question != null) now() - RING_ON_MS else now()
         ringHold = hold
-        val ringPhase = r != null && (now() - ringCycleAt) % (RING_ON_MS + RING_LISTEN_MS) < RING_ON_MS
-        val want = r != null && now() >= soundPausedUntil && ringPhase && !hold
-        if (want && !alarmSound.playing) { alarmSound.start(state.ringing?.volume ?: 2); muteMic(); Log.i(TAG, "알람 소리 켬") }
+        // 11/23(11-60 바로잡은 판·11-63): 기본·덧셈·침대 이탈은 10초 울림·5초 쉼, 계속 울리는 알람(continuous)만 쉬지 않고 울린다(듣기 때문에 멈추지도 않음)
+        val nonstop = r != null && !Brain.ringPauses(r.type)
+        // 11/26 "알람 시간되면 5초 뒤에 울린다": 첫 울림까지 말소리·대화 대기에 걸렸다. 첫 소리는 기다리지 않고 바로 낸다
+        if (r == null) firstRingPending = false
+        // 11/26: 알람이 끝나면 에코 제거를 처음 상태로(오래 울리면 틀어져 목소리를 지웠다)
+        if (r == null && wasRinging && ::listener.isInitialized) { listener.resetAecWanted = true; log("알람이 끝나 에코 제거를 처음 상태로 되돌려요") }
+        wasRinging = r != null
+        val ringPhase = r != null && (nonstop || (now() - ringCycleAt) % (RING_ON_MS + RING_LISTEN_MS) < RING_ON_MS)
+        val want = r != null && now() >= soundPausedUntil && ringPhase && (nonstop || !hold || firstRingPending)
+        if (want && !alarmSound.playing) {
+            alarmSound.start(state.ringing?.volume ?: 2); muteMic()
+            Log.i(TAG, "알람 소리 켬" + if (firstRingPending) "(첫 울림, 정한 시각보다 ${(now() - ringDueAt) / 1000.0}초 뒤)" else "")
+            firstRingPending = false
+        }
         if (!want && alarmSound.playing) { alarmSound.stop(); muteMic(); Log.i(TAG, "알람 소리 끔(${if (r == null) "알람 끝" else if (hold) "대화 중" else if (now() < soundPausedUntil) "버튼으로 멈춤" else "듣기 5초"})") }
+    }
+
+    /** 11/21 에코 제거 시험: 듣기를 잠시 멈추고 마이크를 시험이 쓴 뒤 다시 듣는다. 결과는 files/aec/<시각>/ */
+    @Volatile private var aecTesting = false
+    private fun aecTest(m: JSONObject) {
+        if (aecTesting || !::speaker.isInitialized) return
+        aecTesting = true
+        Thread({
+            try {
+                val texts = m.optJSONArray("texts")?.let { a -> List(a.length()) { a.getString(it) } }
+                    ?: listOf("구 더하기 오는 얼마예요?", "네, 사과 침대예요", "칠 더하기 육은 얼마예요?", "좋은 아침이에요. 알람은 끌게요.")
+                val cfgs = m.optJSONArray("cfgs")?.let { a -> List(a.length()) { a.getString(it) } } ?: listOf("vr", "vc+aec", "vc", "mic+aec")
+                val gain = m.optDouble("gain", com.jaljayo.board.brain.Rules.VOLUME_GAIN[state.volume.coerceIn(1, com.jaljayo.board.brain.Rules.VOLUME_MAX) - 1].toDouble()).toFloat()
+                val marks = org.json.JSONArray()
+                val ref = com.jaljayo.board.audio.AecTest.buildRef(texts, { speaker.clip(it) }, marks)
+                listener.stopAndWait()
+                val stamp = java.text.SimpleDateFormat("MMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                com.jaljayo.board.audio.AecTest.run(File(getExternalFilesDir("aec"), stamp), ref, marks, cfgs, gain) { log(it) }
+            } catch (e: Exception) { Log.e(TAG, "에코 시험 실패", e); log("에코 시험 실패: ${e.message}") }
+            finally { listener.start(); aecTesting = false }
+        }, "aec-test").start()
     }
 
     private fun muteMic() {
@@ -642,6 +815,12 @@ class BoardService : Service() {
                         phones.add(c); publishState()
                     }
                 }
+            }
+            // 11/26: 시연 화면의 가정용·병상용 단추로 보드 모드도 바꾼다. 병상용은 병원 시연(침대 3대). 이미 병원용(1대 포함)이면 그대로 둔다
+            "mode" -> main.execute {
+                val ward = m.optBoolean("ward", false)
+                if (ward && !state.ward) { log("시연 화면에서 병상용을 골라 병원 시연으로 바꿔요"); setWardMode(WARD_DEMO) }
+                else if (!ward && state.ward) { log("시연 화면에서 가정용을 골라 가정용으로 바꿔요"); setWardMode(null) }
             }
             "bed-state" -> main.execute { links.nameOf(c)?.let { links.link(it)?.read(m) } ?: run { if (c === bedConn) bedLink?.read(m) } }
             "req" -> main.execute { onRequest(m, c) }
@@ -823,7 +1002,7 @@ class BoardService : Service() {
     }
 
     // ---------- 11/17 병원 시연: 여러 침대 알람이 겹칠 때 ----------
-    // 보드가 하나라 알람은 하나만 울린다. 같이 시각이 된 알람 중 먼저 맞춘 것(setAt)만 울리고,
+    // : 보드가 하나라 알람은 하나만 울린다. 같이 시각이 된 알람 중 먼저 맞춘 것(setAt)만 울리고,
     // 그 알람이 끝나면(끄기·미루기) 기다리던 다른 침대 알람도 울린 것으로 치고 울리지 않는다. 제품은 침대마다 보드가 따로라 겹치지 않는다
     private data class WaitRing(val bed: String, val alarm: AlarmItem, val snooze: Boolean, val setAt: Long, val dueAt: Long)
     private val waitRings = LinkedHashMap<String, WaitRing>()
@@ -861,9 +1040,20 @@ class BoardService : Service() {
         val t = if (w.snooze) Turn(s.copy(ringing = s.alarms.firstOrNull { it.id == w.alarm.id } ?: w.alarm, snoozeAt = null, pending = null), note = "${w.bed} 침대의 미룬 알람이 다시 울려요.")
             else Turn(s.copy(ringing = w.alarm, lastAlarmId = w.alarm.id, alarms = s.alarms.map { if (it.id == w.alarm.id) w.alarm else it }, pending = null, question = null),
                 note = "${w.bed} 침대 알람이 울려요.${if (rest.isNotEmpty()) " 같이 시각이 된 ${rest.joinToString(", ") { "${it.bed} 침대" }} 알람은 울리지 않아요(먼저 맞춘 알람 하나만)." else ""}")
+        ringStartCleanup()
         apply(t); turn("", "", "", t.note, 0, 0)
         wardRinging = true
         if (!w.snooze) liftOnRing()
+    }
+
+    /** 11/25 "알람 직전에 말하면 '지금은 할 수 없는 요청이에요' 뒤 몇 초 침묵하다 울린다": 알람 시각이 되면 직전 말의 처리(모델 생각 중)를 버리고,
+     *  하던 말과 부른 뒤 듣기 창을 끊어 알람 소리가 바로 나게 한다. 늦게 온 모델 결과는 epoch가 달라 실행·대답하지 않는다 */
+    private fun ringStartCleanup() {
+        epoch.incrementAndGet()
+        thinking = false
+        wakeUntil = 0; wakeEndWall = 0
+        fragWaiting = false; fragText = null
+        if (::speaker.isInitialized) speaker.cancel()
     }
 
     /** 부르지 않은 침대도 움직임·예약·알람이 이어진다. 알람 시각이 되면 그 침대로 바꿔 울린다 */
@@ -911,6 +1101,7 @@ class BoardService : Service() {
         when (m.optString("type")) {
             "text" -> heard(m.getString("text"), 0, typed = true)
             "record" -> { listener.contWant = m.optBoolean("on"); log(if (listener.contWant) "통째 녹음 켬" else "통째 녹음 끔") }   // 11/15 평가 녹음용
+            "aectest" -> aecTest(m)   // 11/21 에코 제거 시험(AecTest.kt)
             "button" -> main.execute {
                 if (!routeBed(m, "버튼")) return@execute   // 11/17 병원 시연: bed가 있으면 그 침대의 버튼
                 if (m.optBoolean("long")) { longPress(); return@execute }
@@ -945,7 +1136,19 @@ class BoardService : Service() {
     }
 
     // ---------- PC로 보내기 ----------
+    // 11/26: 말소리 크기는 보드 하나에 하나(스피커가 하나라 침대마다 따로 둘 이유가 없음). 어느 침대에서 바꿔도 모두 같이 바뀐다. 처음은 가장 큰 10단계
+    private var boardVolume = com.jaljayo.board.brain.Rules.VOLUME_MAX
+    private fun syncVolume() {
+        val changed = (listOf(state.volume) + beds.values.map { it.volume }).firstOrNull { it != boardVolume }
+        if (changed != null && volumeSynced) boardVolume = changed
+        volumeSynced = true
+        if (state.volume != boardVolume) state = state.copy(volume = boardVolume)
+        for ((n, b) in beds.entries.toList()) if (b.volume != boardVolume) beds[n] = b.copy(volume = boardVolume)
+    }
+    private var volumeSynced = false   // 첫 번째는 저장돼 있던 제각각 값을 모두 10으로 맞춘다
+
     private fun publishState() {
+        syncVolume()
         if (::store.isInitialized) { if (state.ward) storeFor(state.name).save(state) else store.save(state) }
         if (!::hub.isInitialized) return
         lastPublish = now()
@@ -979,14 +1182,38 @@ class BoardService : Service() {
             // 11/19: 시연 화면에 없는 침대의 폰에는 움직이지 않는 빈 침대 상태를 보낸다(다른 침대 각도·알람을 보이지 않게)
             if (s.ward && hospital.detached(c)) { hub.sendTo(c, cache.getOrPut("\u0000") { appApi.appState(BedState(ward = true, timeValid = s.timeValid), today, emptyMap(), now()) }); return@forEach }
             val bed = phoneBedOf(c)
-            val o = cache.getOrPut(bed ?: "") { appApi.appState(if (bed == null) s else bedOf(bed) ?: s, today, appExtras, now()) }
+            val o = cache.getOrPut(bed ?: "") { appApi.appState(if (bed == null) s else bedOf(bed) ?: s, today, appExtras, now()).also { j ->
+                // 11/26: 병원용이면 병원 설정(알람 허용·밤 시간)도 같이 보내 앱이 병원 화면을 맞춘다. 어느 침대에도 안 붙은 폰에는 이름을 주지 않는다(지금 부른 침대 이름으로 바뀌지 않게)
+                if (s.ward) {
+                    j.put("alarmAllowed", hospital.alarm).put("night", JSONObject().put("on", hospital.night.on).put("from", hospital.night.from).put("to", hospital.night.to))
+                    if (bed == null) j.remove("bedName")
+                }
+            } }
             hub.sendTo(c, o)
         }
     }
 
     // ---------- 보드 화면(11/17) ----------
     @Volatile var screen = ScreenState(); private set
+    // 11/26: "이어 듣기 온/오프". 켜면 대답 뒤 6초 동안 이름 없이 받는다. 처음 값은 꺼짐(잡음 때문에 계속 알아들었다). 껐다 켜도 남게 파일에 둔다
+    @Volatile var followOn = false; private set
+    private val followFile by lazy { File(filesDir, "follow_on.txt") }
+    fun setFollow(on: Boolean) = main.execute {
+        followOn = on; try { followFile.writeText(if (on) "1" else "0") } catch (_: Exception) {}
+        log("이어 듣기 ${if (on) "켬" else "끔"}"); publishState()
+    }
+    private fun followNow() = if (followOn) FOLLOW_MS_OLD else 0L
+    // 11/26: "가까이 듣기 온/오프". 켜면 마이크 가까이 대고 한 말만 듣는다(시끄러운 현장용). 껐다 켜도 남게 파일에 둔다
+    @Volatile var nearOn = true; private set
+    private val nearFile by lazy { File(filesDir, "near_on.txt") }
+    fun setNear(on: Boolean) = main.execute {
+        nearOn = on; try { nearFile.writeText(if (on) "1" else "0") } catch (_: Exception) {}
+        if (::listener.isInitialized) listener.nearOnly = on
+        log("가까이 듣기 ${if (on) "켬" else "끔"}"); publishState()
+    }
     private var screenAt = 0L
+    @Volatile private var stopAnnounceAt = 0L   // 11/24: "멈춰"를 침대에 보낸 때(0이면 기다리는 멈춤 없음)
+    private var stopFrom: com.jaljayo.board.brain.Angles? = null
 
     private fun buildScreen(): ScreenState {
         val s = state
@@ -1001,7 +1228,7 @@ class BoardService : Service() {
         // 11/19: 병원용은 병원 침대 목록의 부르는 이름을 보여 준다. 등록 전이거나 이름이 없는 침대는 "이름 없음"
         fun bv(n: String, b: BedState?, active: Boolean): BedView {
             val call = if (s.ward) hospital.callOf(n) else n
-            return BedView(call ?: "이름 없음", (b?.angles?.head ?: 0.0).roundToInt(), (b?.angles?.leg ?: 0.0).roundToInt(), b?.moving == true, active, callable = call != null)
+            return BedView(call ?: "이름 없음", Math.round((b?.angles?.head ?: 0.0) * 10) / 10.0, Math.round((b?.angles?.leg ?: 0.0) * 10) / 10.0, b?.moving == true, active, callable = call != null)
         }
         val beds = if (s.ward) wardList.map { n -> if (n == s.name) bv(n, s, true) else bv(n, this.beds[n], false) } else listOf(bv(s.name, s, true))
         val nowL = AlarmFinder.nowLocal(now())
@@ -1014,8 +1241,8 @@ class BoardService : Service() {
             qr = if (s.ward) hospital.unplaced().map { it.id } else emptyList(),
             // 11/19: 보드 화면 QR은 하나. 병원용은 병실 QR(보드 번호), 가정용은 침대 QR
             // 11/19: QR 등록은 가정용(잘자요 침대)에서만 보여 준다. 병원 모드에서는 QR 단추를 숨긴다
-            allQr = if (s.ward) emptyList() else listOf("${hospital.board}-1"),
-            host = boardHost())
+            allQr = if (s.ward) hospital.slots.filter { !it.sample }.map { it.id } else listOf("${hospital.board}-1"),   // 11/24: QR은 하나(침대 QR). 환자는 폰 앱 첫 화면, 간호사는 병원 관리 → 침대 추가에서 같은 QR을 찍는다
+            host = boardHost(), follow = followOn, near = nearOn)
     }
 
     // 11/19: 보드 IP(랜 우선). 3초마다만 다시 읽는다(화면은 0.15초마다 상태를 읽음)
@@ -1064,6 +1291,24 @@ class BoardService : Service() {
     /** 11/17 병원 시연 화면의 「알람 시각이 됨」·「예약 시각이 됨」 버튼. 시연(침대 여러 대)일 때만 받는다.
      *  같은 공유기의 누구나 보낼 수 있는 글이라 제품에서는 받지 않는다(docs/ward-multi-bed-design.md 제품 전 할 일) */
     private fun demo(m: JSONObject) {
+        // 11/25: 가정용 시연 화면이 보드에 붙어 있어도 "알람 시각이 됨"·"예약 시각이 됨" 단추가 보드로 간다
+        if (!state.ward) {
+            when (m.optString("action")) {
+                "alarm-now" -> {
+                    if (state.ringing != null) { turn("", "시연 버튼", "", "알람이 이미 울리는 중이에요.", 0, 0); return }
+                    val t = brain.ringNow(state) ?: run { turn("", "시연 버튼", "", "울릴 알람이 없어요.", 0, 0); return }
+                    apply(t); turn("", "시연 버튼", "", t.note, 0, 0); liftOnRing()
+                }
+                "reservation-now" -> {
+                    val r = state.reservation ?: run { turn("", "시연 버튼", "", "걸린 예약이 없어요.", 0, 0); return }
+                    state = state.copy(reservation = r.copy(atMs = now()))
+                    turn("", "시연 버튼", "", "예약 시각이 된 것으로 바꿨어요.${if (!state.timeValid) " 보드가 시각을 몰라 예약은 시각을 맞춘 뒤에 실행돼요." else ""}", 0, 0)
+                    publishState()
+                }
+                else -> log("모르는 시험 글: ${m.optString("action")}")
+            }
+            return
+        }
         if (wardList.size <= 1) { log("시연(침대 여러 대)이 아니라 시험 글(demo)을 받지 않았어요"); return }
         val b = if (m.isNull("bed")) state.name else m.optString("bed", state.name)
         val bs = bedOf(b) ?: run { log("이 병실에 없는 침대($b)의 시험 글이라 받지 않았어요"); return }
@@ -1114,11 +1359,15 @@ class BoardService : Service() {
         super.onDestroy()
     }
 
-    override fun onCreate() { super.onCreate(); instance = this }
+    override fun onCreate() { super.onCreate(); instance = this; followOn = try { followFile.readText().trim() == "1" } catch (_: Exception) { false }; nearOn = try { nearFile.readText().trim() != "0" } catch (_: Exception) { true } }
 
     companion object {
         const val TAG = "JaljayoBoard"; const val LIFT_HEAD = 30.0
         const val RING_ON_MS = 10_000L; const val RING_LISTEN_MS = 5_000L   // 11/15: 알람 10초 울림 → 5초 듣기
+        const val FOLLOW_MS = 0L   // 11/26: 잡음 때문에 대답 뒤에도 계속 알아들어 껐다(전에는 6초). 묻는 대답(?·말씀해 주세요)은 그대로 8초
+        const val FOLLOW_MS_OLD = 6_000L   // 11/23(개선점 18): 보드가 대답한 직후 이름 없이 한 말도 받는 시간
+        /** 11/23(개선점 18): 대답을 마친 뒤 이름 없이 듣는 시간. 다시 말해 달라는 말·묻는 말 끝("?"·"말씀해 주세요")이면 전처럼 8초, 그 밖의 대답은 FOLLOW_MS */
+        fun followMs(say: String): Long = if (Regex("(\\?|말씀해 주세요\\.?)$").containsMatchIn(say.trim())) 8_000L else FOLLOW_MS
         const val YES = "<maum_2>(type=yes, value=none)<maum_end>"
         // 11/18 새 목소리로 들어 보고 고름: "잘자요 앱"은 "요"에서 문장이 끝난 듯 쉬어서 "앱 잘자요"로, "않아" 뒤에만 쉼표
         const val CLOCK_NOTICE = "시계가 맞지 않아, 알람이 멈춰 있어요. 스마트폰 앱 잘자요를 켜서 연결하면 다시 울려요"

@@ -1,0 +1,262 @@
+{
+  "schema_revision": "decisions-93-2026-11-24",
+  "description_revision": "compact-93-2026-11-24",
+  "format": "Octopus v2; Query = [상태] s [앞 질문] q [앞 대답] r [말] u",
+  "query_source": "~/GoodNight/ai-training-v5/reports/next-step-1107/round21/post/prompt21.py",
+  "with_reply": {
+    "train": 21616,
+    "dev": 196
+  },
+  "tokenizer": "~/Jaljayo/ai/train/runs/v08-8/best",
+  "limit": 2048,
+  "count_method": "tokenizer(prompt) with BOS + tokenizer(completion, add_special_tokens=False) + EOS; same as actual loader",
+  "splits": {
+    "train": {
+      "rows": 102414,
+      "max": 1109,
+      "by_token": {
+        "General_Conversation": {
+          "rows": 1966,
+          "max": 150,
+          "min": 69
+        },
+        "maum_2": {
+          "rows": 19018,
+          "max": 726,
+          "min": 623
+        },
+        "maum_1": {
+          "rows": 27767,
+          "max": 1044,
+          "min": 910
+        },
+        "maum_0": {
+          "rows": 41171,
+          "max": 1109,
+          "min": 1018
+        },
+        "maum_4": {
+          "rows": 7506,
+          "max": 386,
+          "min": 310
+        },
+        "maum_3": {
+          "rows": 4986,
+          "max": 286,
+          "min": 219
+        }
+      },
+      "overflow": [],
+      "gold_truncated": []
+    },
+    "dev": {
+      "rows": 1000,
+      "max": 1093,
+      "by_token": {
+        "maum_0": {
+          "rows": 461,
+          "max": 1093,
+          "min": 1027
+        },
+        "maum_2": {
+          "rows": 214,
+          "max": 684,
+          "min": 629
+        },
+        "maum_1": {
+          "rows": 236,
+          "max": 977,
+          "min": 923
+        },
+        "maum_4": {
+          "rows": 57,
+          "max": 343,
+          "min": 318
+        },
+        "maum_3": {
+          "rows": 27,
+          "max": 241,
+          "min": 225
+        },
+        "General_Conversation": {
+          "rows": 5,
+          "max": 84,
+          "min": 80
+        }
+      },
+      "overflow": [],
+      "gold_truncated": []
+    },
+    "dev_prev": {
+      "rows": 189,
+      "max": 1073,
+      "by_token": {
+        "maum_1": {
+          "rows": 87,
+          "max": 999,
+          "min": 920
+        },
+        "maum_2": {
+          "rows": 45,
+          "max": 688,
+          "min": 630
+        },
+        "maum_0": {
+          "rows": 49,
+          "max": 1073,
+          "min": 1024
+        },
+        "maum_4": {
+          "rows": 6,
+          "max": 351,
+          "min": 322
+        },
+        "maum_3": {
+          "rows": 2,
+          "max": 236,
+          "min": 229
+        }
+      },
+      "overflow": [],
+      "gold_truncated": []
+    }
+  },
+  "sources": {
+    "train": [
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/train_round24_base.jsonl",
+        "sha256": "f7838d4761c2c1bbd0e2721373ec26b340925773622f5b9df8661193ed188a8d"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y01.jsonl",
+        "sha256": "49c2a095b5058421ec3b9be9e48a3ce5532df624710fe6bf522c1c5d348674c2"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y02.jsonl",
+        "sha256": "9a101c13080b2d4268b7b0ebd9a626f516f8c2bbb5bff18ae6f4ac8325731c9c"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y03.jsonl",
+        "sha256": "777044fb4a491d160f6b268b2a8a4cf3ffea32a07add3cd68280c7c31ba66da9"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y04.jsonl",
+        "sha256": "5b7b9f7ccc78c3fe416752f530a116f62c60972abae7796faeb4ba2967086eec"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y05.jsonl",
+        "sha256": "ad6e29da1f60ea1c2ae5c773dc5f0bbdb9b193c8fd1d3eec55ae5861f87c1c4a"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y06.jsonl",
+        "sha256": "f99c8625c57060783ffcd49dbbd5a0f42efb4cccf5932150ead0038912a9f3ad"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y07.jsonl",
+        "sha256": "1746deb25587ab75a2c4697026e908f12e9dfba44e7e4f543d8a6daa37e18b80"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y08.jsonl",
+        "sha256": "409356d16401f143742fcaca919949d2e4da511328ec0c5a3057c442ce82d3e7"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y09.jsonl",
+        "sha256": "16d2c6db4cffbe26060628ad744c86daf7943c5fc98430e4109a62a223a2fcc6"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y10.jsonl",
+        "sha256": "64c779e33bea9b853ce3eff5dda6332480937ddae837258d10986f6ff62bdd1c"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y11.jsonl",
+        "sha256": "bb56a1271f78c9096f4c3ca5bae757b77ea0b82e5d233957a5c49221314d163d"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y12.jsonl",
+        "sha256": "15547e57f894a7c02c7c0a52317ef844ac73624c225c4ffec0e80e66f7ed0055"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y13.jsonl",
+        "sha256": "e38df5dca60bebd3e783420b43b1b7b01b16212b51e9ec8d210dd883ea873831"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y14.jsonl",
+        "sha256": "0de8d564988e57f8298ec955b64311fb1617fc2b41764b95daa357fa43c55f7d"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y15.jsonl",
+        "sha256": "db482555f9c5ddb80f770bf5eafe5b63cb500d718c1ffeb8dafb8816ea20164f"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y16.jsonl",
+        "sha256": "14ecf7d8bb1f3a7d97a42e2f2b835f8b1a6ae2b10bea09428b0356d863c806ff"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y17.jsonl",
+        "sha256": "d2253326cee09bf696f9dba6540261f5ff2c93576cb0440f716ec4bde0f72467"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y18.jsonl",
+        "sha256": "5c18625f1fea4a1638f97b3cb71c0f44b585290dee1bb2580a98af6568b6fb44"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y19.jsonl",
+        "sha256": "a99dc44e9afd509a0d46cd81cca5ed3c59b424cf4f8da541f15a47bafe30f75d"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y20.jsonl",
+        "sha256": "9015a5031076c91485c76b4b83098611ab801e52ab64bf9c8ff007c40d784a2c"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y21.jsonl",
+        "sha256": "92f718fa10ca875845bdc017e7c692a93a5dba603402ed1daed8386d367435f6"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y22.jsonl",
+        "sha256": "ac110f78b3bfc57e49d659227bb0a729a64cb264f91071a3043ba552700e9dc8"
+      },
+      {
+        "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/judge/final/Y23.jsonl",
+        "sha256": "692b4087cdbe6d2cf9d18bc23b34756366bea6c58341051f6159ff0f2b247851"
+      }
+    ],
+    "dev": {
+      "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/exam/epoch.jsonl",
+      "sha256": "241559093ac607cc790b51c42f77111fdd62892fa86bd8743e684cee307a0907"
+    },
+    "dev_prev": {
+      "path": "~/GoodNight/ai-training-v5/reports/next-step-1107/round24/exam/prev.jsonl",
+      "sha256": "07f90f60e03af3f2d925f031f21c9d9fb090e88dc26d78cbfdd95a7ff88b65cf"
+    }
+  },
+  "description_tokens": {
+    "maum_0": 951,
+    "maum_1": 836,
+    "maum_2": 561,
+    "maum_3": 159,
+    "maum_4": 250,
+    "General_Conversation": 12
+  },
+  "field_values": {
+    "checked": 685,
+    "zero_in_train": [
+      "maum_0 reserve date=+2",
+      "maum_0 reserve date=next_weekday",
+      "maum_1 skip until=today",
+      "maum_1 enable create=yes",
+      "maum_2 select_alarm target=all",
+      "maum_0 reserve_undo date=+2",
+      "maum_0 reserve_undo date=next_weekday",
+      "maum_0 reserve_angles date=+2",
+      "maum_0 reserve_angles date=next_weekday",
+      "maum_0 reserve_adjust date=+2",
+      "maum_0 reserve_adjust date=next_weekday"
+    ]
+  },
+  "hold_overlap": {
+    "new_exact": 0,
+    "old_unlisted": 0,
+    "dice": 0,
+    "num_unlisted": 0
+  }
+}

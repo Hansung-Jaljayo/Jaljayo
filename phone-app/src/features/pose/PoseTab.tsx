@@ -52,6 +52,10 @@ type Motion = {
   // 되돌리기: 조절하기 전 각도
   undo: (Angles & { preset: number }) | null;
   purpose: number;
+  // 11/25: 보드에 붙어 있으면 폰이 혼자 짐작해 움직이지 않고, 보드가 알려 주는 실제 각도를 따라간다
+  follow: boolean;
+  followAt: number;
+  followTo: Angles | null;
 };
 
 const m0: Motion = {
@@ -62,6 +66,9 @@ const m0: Motion = {
   recordMove: null,
   undo: null,
   purpose: 0,
+  follow: false,
+  followAt: 0,
+  followTo: null,
 };
 
 // onLock: 침대가 움직이거나 저장을 기다리는 동안 탭 넘기기를 막는다
@@ -152,7 +159,11 @@ export function PoseTab({ onLock }: { onLock?: (on: boolean) => void }) {
     if (s.moving) sendBedCommand({ type: 'bed-stop', body: null });
     s.moving = false;
     s.holding = null;
-    bed3d.set(s.head, s.foot);
+    // 11/25: 보드를 따라가는 중이었으면 멈춘 실제 자리까지 계속 따라간다(멈춤 뒤 0.8초 안에 보드가 멈춤을 알림)
+    if (s.follow) {
+      s.followTo = null;
+      s.followAt = performance.now();
+    } else bed3d.set(s.head, s.foot);
     // 직접 움직여 바꾼 각도는 지금 자세의 "지난번"으로 기록한다
     if (was) remember(s.purpose);
     paint();
@@ -179,6 +190,18 @@ export function PoseTab({ onLock }: { onLock?: (on: boolean) => void }) {
     else if (!s.moving) s.undo = { ...now(), preset: s.purpose };
     const dur = (dist / (boardOpen() ? BOARD_SPEED : 25)) * 1000 + 250;
     sendBedCommand({ type: 'bed-move', body: { head: p.head, leg: p.foot } });
+    // 11/25: 보드에 붙어 있으면 짐작한 곡선으로 먼저 내려가지 않는다(침대 그림이 앞서 내려갔다가 되돌아오고, 숫자가 원래 각도로 튀었다).
+    // 보드가 0.15초마다 알려 주는 실제 각도를 그대로 따라간다(onBoardAngles)
+    if (boardOpen()) {
+      s.moveVis = dur >= LONG_MOVE;
+      s.purpose = p.key;
+      s.moving = true;
+      s.follow = true;
+      s.followAt = performance.now();
+      s.followTo = { head: p.head, foot: p.foot };
+      paint();
+      return;
+    }
     const t0 = performance.now();
     s.moveVis = dur >= LONG_MOVE;
     s.purpose = p.key;
@@ -213,13 +236,23 @@ export function PoseTab({ onLock }: { onLock?: (on: boolean) => void }) {
     if (!s.moving) s.undo = { ...now(), preset: s.purpose };
     s.holding = b;
     s.moving = true;
-    bed3d.hold(part(b) === 'head' ? 'head' : 'leg', dir(b));
+    // 11/26 "그림은 빨리, 숫자는 느리게, 17→30인데 그림이 45까지 갔다가 돌아옴": 보드에 붙어 있을 때도 그림이 혼자 끝 각도로 달려갔다(hold).
+    // 보드에 붙어 있으면 그림도 보드가 알려 주는 실제 각도만 따라간다(onBoardAngles). 혼자 돌 때만 그림이 스스로 움직인다
+    if (!boardOpen()) bed3d.hold(part(b) === 'head' ? 'head' : 'leg', dir(b));
     const p = part(b);
     const d = dir(b);
     const holdSpeed = boardOpen() ? BOARD_SPEED : HOLD_SPEED;
     // 누르고 있는 동안은 끝 각도를 향해 움직이고, 손을 떼면 멈춤을 보낸다
     const end = d > 0 ? LIMIT[p] : 0;
     sendBedCommand({ type: 'bed-move', body: { head: p === 'head' ? end : Math.round(s.head), leg: p === 'foot' ? end : Math.round(s.foot) } });
+    // 11/25: 보드에 붙어 있으면 누르는 동안에도 보드가 알려 주는 실제 각도를 따라간다(손을 떼면 stop이 멈춤을 보낸다)
+    if (boardOpen()) {
+      s.follow = true;
+      s.followAt = performance.now();
+      s.followTo = null;
+      paint();
+      return;
+    }
     let last = performance.now();
     const tick = () => {
       // 화면 갱신이 넘겨주는 시각은 기준이 달라 직접 잰다
@@ -247,11 +280,35 @@ export function PoseTab({ onLock }: { onLock?: (on: boolean) => void }) {
     () =>
       onBoardAngles((a) => {
         const s = m.current;
+        // 11/25: 폰에서 움직인 것도 보드가 알려 주는 실제 각도를 따라간다. 침대 그림은 다음 값이 올 때까지(약 0.15초) 이어서 움직인다
+        if (s.follow) {
+          s.head = a.head;
+          s.foot = a.leg;
+          bed3d.move(a.head, a.leg, 180, true);
+          const t = s.followTo;
+          const reached = !!t && Math.abs(a.head - t.head) < 0.6 && Math.abs(a.leg - t.foot) < 0.6;
+          // 보드가 명령을 받기 전 "멈춤" 상태를 보낸 것으로 끝내지 않게 0.8초는 기다린다
+          const settled = !a.moving && performance.now() - s.followAt > 800;
+          if (!s.holding && ((reached && !a.moving) || settled)) {
+            s.follow = false;
+            s.followTo = null;
+            s.moving = false;
+            if (s.recordMove != null) {
+              remember(s.recordMove);
+              s.recordMove = null;
+            }
+            paint();
+            return;
+          }
+          paintIfShownChanged();
+          return;
+        }
         if (s.moving) return;
         if (s.head === a.head && s.foot === a.leg) return;
         s.head = a.head;
         s.foot = a.leg;
-        bed3d.set(s.head, s.foot);
+        // 11/25: 말·예약으로 움직일 때도 그림이 값 사이를 이어서 움직이게 한다
+        bed3d.move(s.head, s.foot, 180, true);
         paintIfShownChanged();
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

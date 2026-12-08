@@ -1,0 +1,23 @@
+# 13차(11/09): 12차와 같은 설정, 데이터만 v0.9-round13-1109(정답 점검, 짝 문장·앞 질문 대답·칸 값 문장, 긴 말투 바꿔 쓰기). 34,459줄 4,312걸음.
+# 걸음 수: 34,459 / 32 = 4,308묶음, 2묶음씩 바퀴당 539걸음, 8바퀴 4,312. 32개씩 2번, gradient checkpointing 끔(12차와 같음).
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round13-1109
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 4312
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-09
+loss_target: answer

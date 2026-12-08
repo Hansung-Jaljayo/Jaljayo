@@ -35,6 +35,7 @@ class Store(private val file: File) {
             .put("prevMemory", JSONObject(s.prevMemory.mapKeys { it.key.code }.mapValues { v -> JSONArray(v.value?.let { listOf(it.head, it.leg) } ?: emptyList<Double>()) }))
             .put("lastCalled", s.lastCalled?.code)
             .put("name", s.name).put("volume", s.volume).put("ward", s.ward)   // 11/12: 침대 이름, 말소리 크기 단계
+            .put("hasButton", s.hasButton)   // 11/23(11-60): 침대에 버튼이 있는지(기본 알람 울림 방식을 고름)
         val text = o.toString()
         if (text == last) return
         last = text
@@ -72,7 +73,7 @@ class Store(private val file: File) {
             val mem = o.getJSONObject("memory").let { m -> m.keys().asSequence().associate { k -> Purpose.of(k)!! to m.getJSONArray(k).let { Angles(it.getDouble(0), it.getDouble(1)) } } }
             val prev = if (!o.has("prevMemory")) emptyMap() else o.getJSONObject("prevMemory").let { m -> m.keys().asSequence().associate { k -> Purpose.of(k)!! to m.getJSONArray(k).let { if (it.length() == 0) null else Angles(it.getDouble(0), it.getDouble(1)) } } }
             s.copy(alarms = alarms, reservation = r, memory = mem, prevMemory = prev, lastCalled = str(o, "lastCalled")?.let { Purpose.of(it) },
-                name = o.optString("name", s.name).ifBlank { s.name }, volume = o.optInt("volume", s.volume).coerceIn(1, com.jaljayo.board.brain.Rules.VOLUME_MAX), ward = o.optBoolean("ward", false))
+                name = o.optString("name", s.name).ifBlank { s.name }, volume = o.optInt("volume", s.volume).coerceIn(1, com.jaljayo.board.brain.Rules.VOLUME_MAX), ward = o.optBoolean("ward", false), hasButton = o.optBoolean("hasButton", s.hasButton))
         } catch (e: Exception) { s }
     }
 }

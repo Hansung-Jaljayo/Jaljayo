@@ -1,0 +1,49 @@
+[
+  {
+    "url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/comments/4494732043",
+    "html_url": "https://github.com/QwenAudio/SenseVoice/issues/286#issuecomment-4494732043",
+    "issue_url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286",
+    "id": 4494732043,
+    "node_id": "IC_kwDOMRSKIc8AAAABC-grCw",
+    "user": {
+      "login": "LauraGPT",
+      "id": 18321252,
+      "node_id": "MDQ6VXNlcjE4MzIxMjUy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/18321252?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LauraGPT",
+      "html_url": "https://github.com/LauraGPT",
+      "followers_url": "https://api.github.com/users/LauraGPT/followers",
+      "following_url": "https://api.github.com/users/LauraGPT/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LauraGPT/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LauraGPT/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LauraGPT/subscriptions",
+      "organizations_url": "https://api.github.com/users/LauraGPT/orgs",
+      "repos_url": "https://api.github.com/users/LauraGPT/repos",
+      "events_url": "https://api.github.com/users/LauraGPT/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LauraGPT/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "created_at": "2026-05-20T05:14:06Z",
+    "updated_at": "2026-05-20T05:14:06Z",
+    "body": "Hi,\n\nRegarding the license:\n\n1. **FunASR framework code**: Released under permissive open-source license (MIT/Apache-2.0), free for commercial use.\n\n2. **FunASR's own model weights** (including Paraformer, SenseVoice, Fun-ASR-Nano, FSMN-VAD, CT-Transformer, CAM++, etc.): **Commercial use is permitted**, subject to the FunASR Model License — you must attribute the source and retain the model name.\n\n3. **Third-party/community models** (e.g., Whisper, Qwen-Audio, etc.): Please follow the original license of each respective model.\n\nIn summary: for the models developed and released by our team (FunASR/FunAudioLLM), you are free to use them commercially as long as you provide proper attribution.\n\nFor your desktop video editing software using SenseVoiceSmall for local speech transcription: **yes, this is permitted for commercial use**. Your use case (local processing, not reselling the model) is perfectly fine. Please include attribution to FunASR/SenseVoice.",
+    "author_association": "MEMBER",
+    "pin": null,
+    "reactions": {
+      "url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/comments/4494732043/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "performed_via_github_app": null,
+    "minimized": null
+  }
+]

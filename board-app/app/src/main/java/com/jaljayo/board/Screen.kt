@@ -6,7 +6,8 @@ package com.jaljayo.board
 enum class Phase { BOOT, IDLE, LISTEN, HEAR, THINK, SPEAK, RING }
 
 // callable: 11/19 병원용에서 이름을 불러 대답하는 침대인지(병원에 등록되고 이름이 있음)
-data class BedView(val name: String, val head: Int, val leg: Int, val moving: Boolean, val active: Boolean, val callable: Boolean = true)
+data class BedView(val name: String, val head: Double, val leg: Double,   // 11/25: 소수 한 자리까지(게이지가 정수 계단으로 움직이지 않게)
+     val moving: Boolean, val active: Boolean, val callable: Boolean = true)
 
 data class ScreenState(
     val phase: Phase = Phase.BOOT,
@@ -20,6 +21,8 @@ data class ScreenState(
     val qr: List<String> = emptyList(),   // 11/19: 병원에 등록되지 않은 침대의 고유 번호(화면에 QR로 보여 줌)
     val allQr: List<String> = emptyList(),   // 11/19: QR 단추로 보여 줄 QR 하나(병원용은 병실 QR = 보드 번호, 가정용은 침대 고유 번호)
     val host: String? = null,             // 11/19: 폰이 붙을 보드 주소(IP:8765). QR에 함께 담는다. 랜이 없으면 null
+    val follow: Boolean = false,          // 11/26: 이어 듣기(대답 뒤 6초 동안 이름 없이 받기) 켜짐
+    val near: Boolean = true,             // 11/26: 가까이 듣기(마이크 가까이 대고 한 말만) 켜짐
 )
 
 /** 한 마디: 들은 말, 모델 출력, 보드 대답(또는 설명), 걸린 시간 */

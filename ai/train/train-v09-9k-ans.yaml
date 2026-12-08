@@ -1,0 +1,24 @@
+# 9k(11/06): 9j-ans와 시작 모델·학습률·바퀴 수·묶음 크기·seed·길이 제한·손실 대상이 같고, 데이터와 걸음 수만 다르다.
+# 데이터 v0.9-round9k-1106: 9j(16,196)에 배경값·요청값 구분 보강 73개를 넣은 16,269줄(빼는 줄 없음).
+# 걸음 수: 16,269 / 8 = 2,034묶음(마지막 5줄), 바퀴당 255걸음, 8바퀴 2,040.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9k-1106
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2040
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

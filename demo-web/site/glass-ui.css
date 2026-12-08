@@ -1,4 +1,4 @@
-/* 잘자요 시연 패널 · 밝은 유리(2026-11-15, 다크가 어울리지 않아 바꿈)
+/* 잘자요 시연 패널 · 밝은 유리(2026-11-15, 다크는 별로라 해서 바꿈)
    가정용(river-1114/site)과 병상용(ward-1115)이 같은 파일을 쓴다. 원본은 ward-1115/preview/src/glass-ui.css
    방향(ui-ux-pro-max: Smart Home/IoT → Glassmorphism + Dark, Spatial UI → glass material):
    밝은 방 장면 위에 흰 서리 유리 한 장, 검은 글자, 선택·막대는 파랑 하나, 멈춤은 빨강 */
@@ -125,7 +125,7 @@ html body .remote .views button[aria-pressed=true]{background:#fff;color:var(--g
 html body .beds{margin-bottom:22px}
 html body .remote .sliderline output,html body .remote .sliderline label{color:var(--g-text)}
 html body .remote .console-top+.pane,html body .remote .console-top+.beds{margin-top:4px}
-/* 왼쪽 위 J 로고(fig-moon.svg): 16×28로는 작아서 키운다 */
+/* 왼쪽 위 J 로고(검토가 만든 fig-moon.svg): 16×28로는 작아서 키운다 */
 html body .remote .rail .remote-mark{margin:0 10px 0 8px;display:flex;align-items:center}
 html body .remote .rail .remote-mark img{width:auto;height:46px}
 /* 병상용 이름 부르기 버튼: 네 개를 2×2로 */

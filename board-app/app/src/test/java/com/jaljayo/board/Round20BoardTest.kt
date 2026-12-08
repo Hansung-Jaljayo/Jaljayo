@@ -31,7 +31,7 @@ class Round20BoardTest {
     private val every = DayOfWeek.entries.toSet()
     private val yes = "<maum_2>(type=yes, value=none)<maum_end>"
     private val skipReq = "<maum_2>(command=request, operation=skip, target=none, date=none, time=none, target_order=none)<maum_end>"
-    private val LIMIT = "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요"
+    private val LIMIT = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요"
     private fun reserve(purpose: String, time: String) =
         "<maum_0>(command=reserve, purpose=$purpose, date=none, ampm=none, time=$time, time_type=relative, confirm=no)<maum_end>"
     // "어떤 알람을 건너뛸까요?"라고 막 물은 상태(알람 두 개, 방금 이야기한 알람 없음)
@@ -188,7 +188,7 @@ class Round20BoardTest {
 
     @Test fun ordinaryRelativeReserveStillWorks() {
         val t = say(flat, "삼십 분 뒤에 티비 자세로 예약해 줘", reserve("tv", "00:30"))
-        assertEquals("삼십 분 뒤에 TV 자세로 바꾸도록 예약했어요", t.say)
+        assertEquals("삼십 분 뒤에 티비 자세로 바꾸도록 예약했어요", t.say)   // 11/23: TV는 티비로
         assertEquals(start + 30 * 60_000L, t.state.reservation?.atMs)
         // 다른 뜻의 "하루", 분 앞의 "일"은 막지 않는다
         for (h in listOf("하루 종일 누워 있었네 삼십 분 뒤에 티비 자세로 해 줘", "오늘 하루만 삼십 분 뒤에 티비 자세로 해 줘", "십일 분 뒤에 티비 자세 예약", "오후에 말고 삼십 분 뒤에 티비 자세 예약"))

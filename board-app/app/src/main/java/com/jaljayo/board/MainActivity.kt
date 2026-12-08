@@ -48,11 +48,14 @@ class MainActivity : Activity() {
     private lateinit var clockNoticeText: TextView
     private lateinit var clockText: TextView
     private lateinit var modeChip: TextView
+    private lateinit var followChip: TextView   // 11/26: 이어 듣기 온/오프
+    private lateinit var nearChip: TextView     // 11/26: 가까이 듣기 온/오프
     private lateinit var logChip: TextView
     private lateinit var talkList: LinearLayout
     private lateinit var talkScroll: ScrollView
     private lateinit var emptyTalk: TextView
     private lateinit var logPanel: View
+    private lateinit var logScrim: View   // 11/24: 기록 창 바깥을 누르면 접히게 하는 투명 덮개
     private lateinit var logText: TextView
     private lateinit var qrCard: View
     private lateinit var qrRow: LinearLayout
@@ -68,6 +71,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 11/25: 보드 말하기가 늘 먼저다. 화면 줄 우선순위는 올리지 않는다(올렸다가 되돌림)
         window.statusBarColor = C.BG; window.navigationBarColor = C.BG
         bedBitmap = BitmapFactory.decodeResource(resources, R.drawable.bed_art)
         setContentView(build())
@@ -112,9 +116,16 @@ class MainActivity : Activity() {
         body.addView(rightColumn(), LinearLayout.LayoutParams(0, -1, 0.60f))
         page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        logScrim = View(this).apply { visibility = View.GONE; isClickable = true; setOnClickListener { showLog(false) } }
+        root.addView(logScrim, FrameLayout.LayoutParams(-1, -1))
         logPanel = logOverlay()
         root.addView(logPanel, FrameLayout.LayoutParams(dp(440), -1, Gravity.END).apply { setMargins(0, dp(60), dp(20), dp(16)) })
         return root
+    }
+
+    private fun showLog(open: Boolean) {
+        logPanel.visibility = if (open) View.VISIBLE else View.GONE
+        logScrim.visibility = logPanel.visibility
     }
 
     private fun topBar(): View = LinearLayout(this).apply {
@@ -123,12 +134,16 @@ class MainActivity : Activity() {
         addView(text("잘자요", 20f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
         modeChip = chip("").apply { setOnClickListener { pickMode() } }
         addView(modeChip, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(14) })
+        followChip = chip("이어 듣기 오프").apply { setOnClickListener { BoardService.instance?.let { b -> b.setFollow(!b.followOn) } } }
+        addView(followChip, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(10) })
+        nearChip = chip("가까이 듣기 온").apply { setOnClickListener { BoardService.instance?.let { b -> b.setNear(!b.nearOn) } } }
+        addView(nearChip, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(10) })
         addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
         clockText = text("", 18f, C.TEXT, bold = true).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
         addView(clockText, LinearLayout.LayoutParams(-2, -2))
         qrChip = chip("QR").apply { setOnClickListener { qrAll = !qrAll; qrKey = ""; setTextColor(if (qrAll) C.ACCENT else C.TEXT) } }
         addView(qrChip, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(14) })
-        logChip = chip("기록").apply { setOnClickListener { logPanel.visibility = if (logPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        logChip = chip("기록").apply { setOnClickListener { showLog(logPanel.visibility != View.VISIBLE) } }
         addView(logChip, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(14) })
     }
 
@@ -185,7 +200,7 @@ class MainActivity : Activity() {
             qrHint = text("폰 앱 병원 관리 → 침대 추가에서 QR을 찍거나 아래 글을 넣어 주세요", 12f, C.SUB)
             addView(qrHint, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             qrRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            addView(qrRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+            addView(qrRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
         addView(qrCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         addView(talkCard(), LinearLayout.LayoutParams(-1, 0, 1f))
@@ -197,16 +212,29 @@ class MainActivity : Activity() {
         if (key == qrKey) return
         qrKey = key; qrRow.removeAllViews()
         qrCard.visibility = if (ids.isEmpty()) View.GONE else View.VISIBLE
-        qrTitle.text = if (!qrAll) "병원에 등록 전인 침대" else if (st.ward) "201호 병실 QR (시연용)" else "침대 QR (시연용)"
+        qrTitle.text = if (!qrAll) "병원에 등록 전인 침대" else "침대 QR"
         qrHint.text = if (!qrAll) "폰 앱 병원 관리 → 침대 추가에서 QR을 찍거나 아래 글을 넣어 주세요"
-            else if (st.ward) "폰 앱에서 QR을 찍거나 고유 번호로 입력에 아래 글을 넣은 뒤, 사과·포도·딸기 중 이름을 고르면 그 침대에 연결돼요"
+            else if (st.ward) "환자는 폰 앱 첫 화면에서, 간호사는 병원 관리 → 침대 추가에서 이 QR을 찍거나 아래 글을 넣어 주세요"
             else "폰 앱에서 QR을 찍거나 고유 번호로 입력에 아래 글을 넣어 주세요"
-        for (id in ids) {
+        // 11/26 "QR 잘림": 병원 3대면 168dp QR 셋이 칸보다 넓어 셋째가 잘렸다. 칸 너비를 QR 수로 나눠 그 안에 맞춘다(최대 168dp)
+        val gap = dp(18)
+        val imgs = mutableListOf<ImageView>()
+        for ((i, id) in ids.withIndex()) {
             val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-            item.addView(ImageView(this).apply { setImageBitmap(qrBitmap(com.jaljayo.board.net.HospitalBeds.qrText(id, st.host))); scaleType = ImageView.ScaleType.FIT_CENTER },
-                LinearLayout.LayoutParams(dp(168), dp(168)))
-            item.addView(text(com.jaljayo.board.net.HospitalBeds.typedText(id, st.host), 14f, C.TEXT, bold = true).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-            qrRow.addView(item, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(18) })
+            val img = ImageView(this).apply { setImageBitmap(qrBitmap(com.jaljayo.board.net.HospitalBeds.qrText(id, st.host))); scaleType = ImageView.ScaleType.FIT_CENTER }
+            imgs += img
+            item.addView(img, LinearLayout.LayoutParams(dp(168), dp(168)))
+            item.addView(text(com.jaljayo.board.net.HospitalBeds.typedText(id, st.host), 14f, C.TEXT, bold = true).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(22)).apply { topMargin = dp(6) })
+            qrRow.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < ids.size - 1) rightMargin = gap })
+        }
+        qrRow.post {
+            val each = (qrRow.width - gap * (ids.size - 1)) / ids.size.coerceAtLeast(1)
+            val size = minOf(dp(168), each)
+            if (size > 0) imgs.forEach { it.layoutParams = (it.layoutParams as LinearLayout.LayoutParams).apply { width = size; height = size }; it.requestLayout() }
         }
     }
 
@@ -321,6 +349,8 @@ class MainActivity : Activity() {
             val orbSize = dp(if (ring) 56 else 120)
             (orb.layoutParams as LinearLayout.LayoutParams).let { lp -> if (lp.width != orbSize) { lp.width = orbSize; lp.height = orbSize; orb.layoutParams = lp } }
             modeChip.text = if (st.ward) "병원 · ${st.beds.size}대" else "가정용"
+            followChip.text = if (st.follow) "이어 듣기 온" else "이어 듣기 오프"; followChip.setTextColor(if (st.follow) C.ACCENT else C.SUB)
+            nearChip.text = if (st.near) "가까이 듣기 온" else "가까이 듣기 오프"; nearChip.setTextColor(if (st.near) C.ACCENT else C.SUB)
             // 11/17: 안드로이드 시계는 껐다 켜면 틀어지므로 보드 앱 시계(시연 화면·폰에서 받은 시각)를 쓴다. 아직 못 받았으면 --:--
             val ms = BoardService.instance?.screenTime()
             clockText.text = if (ms == null) "--:--" else java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Seoul")).toLocalTime().let { now ->
@@ -330,9 +360,7 @@ class MainActivity : Activity() {
             if (clockNoticeText.text != (st.clockNotice ?: "")) clockNoticeText.text = st.clockNotice ?: ""
             clockNoticeText.visibility = if (st.clockNotice == null) View.GONE else View.VISIBLE
             showBeds(st)
-            // 병원 모드에서는 QR 단추를 숨기고 켜져 있던 QR 보기도 끈다
-            qrChip.visibility = if (st.ward) View.GONE else View.VISIBLE
-            if (st.ward && qrAll) { qrAll = false; qrKey = ""; qrChip.setTextColor(C.TEXT) }
+            // 11/24: 병원 모드에도 QR 단추를 둔다(환자 폰 연결용). 간호사는 폰 앱 병원 관리 칸에서, 환자는 첫 화면에서 같은 QR을 찍는다
             showQr(st)
             ui.postDelayed(this, 150)
         }
@@ -445,7 +473,15 @@ class Orb(ctx: Context, private val bed: Bitmap?) : View(ctx) {
         Phase.RING -> MainActivity.C.RING
     }
 
+    private val arc = RectF(); private val bedRect = RectF()
+    // 11/25: 띠링 뒤 원이 끊긴다. 한 화면이 40ms 넘게 늦은 횟수를 1초마다 기록에 남겨 원인을 잰다
+    private var lastFrame = 0L; private var lateFrames = 0; private var worstMs = 0L; private var statAt = 0L
     override fun onDraw(c: Canvas) {
+        val nowNs = System.nanoTime()
+        if (lastFrame != 0L) { val gap = (nowNs - lastFrame) / 1_000_000; if (gap > 40) { lateFrames++; if (gap > worstMs) worstMs = gap } }
+        lastFrame = nowNs
+        // 11/26: 1초마다 남기던 "원 그리기 늦음" 기록은 뺐다(보드 공용 기록 칸을 빨리 채워 대화 기록이 밀려남)
+        if (nowNs - statAt > 1_000_000_000L) { lateFrames = 0; worstMs = 0; statAt = nowNs }
         val t = (System.nanoTime() - since) / 1e9
         val cx = width / 2f; val cy = height / 2f; val r0 = minOf(width, height) * 0.30f
         val col = color()
@@ -471,7 +507,7 @@ class Orb(ctx: Context, private val bed: Bitmap?) : View(ctx) {
                 p.color = col; p.alpha = alpha(0.18); c.drawCircle(cx, cy, r0 * 1.32f, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = r0 * 0.12f; p.strokeCap = Paint.Cap.ROUND; p.alpha = 255
                 val rr = r0 * 1.32f; val start = ((t * 300) % 360).toFloat()
-                c.drawArc(RectF(cx - rr, cy - rr, cx + rr, cy + rr), start, 100f, false, p)
+                arc.set(cx - rr, cy - rr, cx + rr, cy + rr); c.drawArc(arc, start, 100f, false, p)
                 p.style = Paint.Style.FILL
             }
             Phase.BOOT, Phase.IDLE -> {   // 천천히 숨 쉬기
@@ -482,31 +518,47 @@ class Orb(ctx: Context, private val bed: Bitmap?) : View(ctx) {
         }
         p.color = MainActivity.C.BG; p.alpha = 255; c.drawCircle(cx, cy, r0, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = r0 * 0.05f; p.color = col; c.drawCircle(cx, cy, r0, p); p.style = Paint.Style.FILL
-        bed?.let { b -> val s = r0 * 0.78f; c.drawBitmap(b, null, RectF(cx - s, cy - s, cx + s, cy + s), bmpPaint) }
+        bed?.let { b -> val s = r0 * 0.78f; bedRect.set(cx - s, cy - s, cx + s, cy + s); c.drawBitmap(b, null, bedRect, bmpPaint) }
         postInvalidateOnAnimation()
     }
 }
 
-/** 각도 막대: 이름, 막대, 값 */
+/** 각도 막대: 이름, 막대, 값
+ * 11/25: 막대가 계단처럼 움직였다(0.2초마다 정수 각도를 받고 0.1초 만에 따라간 뒤 멈춤).
+ *  이제 새 값을 받으면 지난번 값이 온 간격만큼의 시간 동안 일정한 속도로 이어서 움직인다. 실제 침대처럼 끊김 없이 올라간다 */
 class Bar(ctx: Context, private val label: String, private val max: Float, private val compact: Boolean = false) : View(ctx) {
     private var value = 0f
     private var shown = -1f
+    private var from = 0f
+    private var setAt = 0L
+    private var lastSet = 0L
+    private var dur = 200_000_000L
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun set(v: Float) { if (v != value) { value = v; invalidate() } }
+    private val track = RectF(); private val fill = RectF()
+    fun set(v: Float) {
+        if (v == value && shown >= 0) return
+        val now = System.nanoTime()
+        from = if (shown < 0) v else shown
+        // 큰 변화(모드 바꿈·처음 값)는 짧게, 움직이는 중에는 값이 오는 간격만큼 이어서
+        dur = if (kotlin.math.abs(v - from) > 15f) 250_000_000L else (if (lastSet == 0L) 200_000_000L else now - lastSet).coerceIn(80_000_000L, 400_000_000L)
+        lastSet = now; setAt = now; value = v; if (shown < 0) shown = v
+        invalidate()
+    }
     override fun onDraw(c: Canvas) {
         val d = resources.displayMetrics.density
         if (shown < 0) shown = value
-        shown += (value - shown) * 0.35f
-        if (kotlin.math.abs(shown - value) > 0.05f) postInvalidateOnAnimation() else shown = value
+        val k = ((System.nanoTime() - setAt).toFloat() / dur).coerceIn(0f, 1f)
+        shown = from + (value - from) * k
+        if (k < 1f) postInvalidateOnAnimation()
         val h = height.toFloat(); val labelW = (if (compact) 32 else 44) * d; val valueW = (if (compact) 38 else 48) * d
         p.textSize = (if (compact) 12 else 13) * d; p.color = MainActivity.C.SUB; p.typeface = Typeface.DEFAULT
         val base = h / 2 - (p.descent() + p.ascent()) / 2
         c.drawText(label, 0f, base, p)
         val x0 = labelW; val x1 = width - valueW; val th = (if (compact) 6 else 8) * d; val ty = h / 2 - th / 2
-        p.color = MainActivity.C.LINE; c.drawRoundRect(RectF(x0, ty, x1, ty + th), th / 2, th / 2, p)
+        p.color = MainActivity.C.LINE; track.set(x0, ty, x1, ty + th); c.drawRoundRect(track, th / 2, th / 2, p)
         val fx = x0 + (x1 - x0) * (shown / max).coerceIn(0f, 1f)
-        p.color = MainActivity.C.ACCENT; if (fx > x0) c.drawRoundRect(RectF(x0, ty, maxOf(fx, x0 + th), ty + th), th / 2, th / 2, p)
+        p.color = MainActivity.C.ACCENT; if (fx > x0) { fill.set(x0, ty, maxOf(fx, x0 + th), ty + th); c.drawRoundRect(fill, th / 2, th / 2, p) }
         p.color = MainActivity.C.TEXT; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = (if (compact) 13 else 14) * d; p.textAlign = Paint.Align.RIGHT
-        c.drawText("${Math.round(value)}°", width.toFloat(), base, p); p.textAlign = Paint.Align.LEFT
+        c.drawText("${Math.round(shown)}°", width.toFloat(), base, p); p.textAlign = Paint.Align.LEFT
     }
 }

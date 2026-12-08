@@ -1,6 +1,6 @@
 {
  "condition": "final_before",
- "adapter": "/Users/lumos/Jaljayo/ai/experiments/2026-09-29_lora_pilot/adapters/before",
+ "adapter": "~/Jaljayo/ai/experiments/2026-09-29_lora_pilot/adapters/before",
  "max_tokens": 80,
  "longest_gold_tokens": 41,
  "correct": 13,

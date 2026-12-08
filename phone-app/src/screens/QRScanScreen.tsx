@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Linking, Pressable, StyleSheet, Text, View, Platform } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View, Platform, type GestureResponderEvent } from 'react-native';
 import { balance, bySentence, keepAll, LinkText, OB_EDGES } from '@/components/ObScreen';
 import { font } from '@/theme/tokens';
 import { RippleButton } from '@/components/RippleButton';
@@ -28,7 +28,7 @@ export const DEV_QR = 'jaljayo://bed/DEV1-1';
 // 개발용: 시험 도구가 "QR을 읽은 것처럼" 부른다(지금 QR 화면이 떠 있을 때만 들어 있다)
 export const qrScanDev: { current: ((data: string) => void) | null } = { current: null };
 
-export default function QRScanScreen({ onScanned, onSettings, title = '침대 등록', description = '침대 모듈에 붙은 QR 코드를 네모 안에 비춰 주세요.', onCancel, finding = false }: Props) {
+export default function QRScanScreen({ onScanned, onSettings, title = '침대 등록', description = '침대 화면에 보이는 QR 코드를 네모 안에 비춰 주세요.', onCancel, finding = false }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [showWhere, setShowWhere] = useState(false);
   const [wrongQR, setWrongQR] = useState(false);
@@ -37,6 +37,23 @@ export default function QRScanScreen({ onScanned, onSettings, title = '침대 �
   const [badId, setBadId] = useState(false);
   // 카메라는 같은 QR을 1초에 여러 번 알려 준다. 처음 한 번만 넘긴다
   const done = useRef(false);
+  // 11/24: 확대(두 손가락 벌리기 + 아래 단추). expo-camera zoom은 0(기본)~1(기기 최대)
+  const [zoom, setZoom] = useState(0);
+  const pinch = useRef<{ d: number; z: number } | null>(null);
+  const dist = (e: GestureResponderEvent) => {
+    const t = e.nativeEvent.touches;
+    if (t.length < 2) return 0;
+    return Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  };
+  const onTouchMove = (e: GestureResponderEvent) => {
+    const d = dist(e);
+    if (!d) return;
+    if (!pinch.current) pinch.current = { d, z: zoom };
+    else setZoom(Math.max(0, Math.min(1, pinch.current.z + (d - pinch.current.d) / 600)));
+  };
+  const onTouchEnd = () => {
+    pinch.current = null;
+  };
 
   // 11/19: 카메라를 허용하지 않아도 이 화면에 머문다(카메라 칸에 안내, 아래 "고유 번호로 입력"은 그대로 쓸 수 있음).
   // 카메라가 없는 노트북 에뮬레이터에서도 고유 번호로 넘어갈 수 있게
@@ -71,41 +88,60 @@ export default function QRScanScreen({ onScanned, onSettings, title = '침대 �
   });
 
   return (
-    <SafeAreaView style={styles.container} edges={OB_EDGES}>
-      <Text style={styles.title}>{keepAll(balance(title))}</Text>
-      <Text style={styles.description}>{keepAll(bySentence(description))}</Text>
-
-      <View style={styles.fill}>
-        <Pressable
-          style={styles.cameraBox}
-          onLongPress={__DEV__ ? () => handleScanned(DEV_QR) : undefined}
-          accessibilityLabel="QR 코드 찍기"
-        >
-          {camOk ? (
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={(result) => handleScanned(result.data)}
-            />
-          ) : (
-            <View style={styles.noCam}>
-              <Text style={styles.noCamText}>
-                {keepAll(camDenied ? '카메라를 허용하지 않아 QR을 찍을 수 없어요. 아래 고유 번호로 입력을 써 주세요.' : '카메라를 준비하고 있어요')}
-              </Text>
-              {camDenied && (
-                <RippleButton style={styles.noCamBtn} rippleColor="#FFFAF7" onPress={() => Linking.openSettings()}>
-                  <Text style={styles.noCamBtnText}>카메라 켜기</Text>
-                </RippleButton>
-              )}
-            </View>
-          )}
-          {/* 모서리 */}
+    <View style={styles.container}>
+      {/* 11/24: 카메라를 화면 가득(겉 배경 없이), 가운데 모서리 표시만. 아래 글·단추는 불투명 판에 */}
+      <Pressable
+        style={styles.cameraArea}
+        onLongPress={__DEV__ ? () => handleScanned(DEV_QR) : undefined}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        accessibilityLabel="QR 코드 찍기"
+      >
+        {camOk ? (
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            zoom={zoom}
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={(result) => handleScanned(result.data)}
+          />
+        ) : (
+          <View style={styles.noCam}>
+            <Text style={styles.noCamText}>
+              {keepAll(camDenied ? '카메라를 허용하지 않아 QR을 찍을 수 없어요. 아래 고유 번호로 입력을 써 주세요.' : '카메라를 준비하고 있어요')}
+            </Text>
+            {camDenied && (
+              <RippleButton style={styles.noCamBtn} rippleColor="#FFFAF7" onPress={() => Linking.openSettings()}>
+                <Text style={styles.noCamBtnText}>카메라 켜기</Text>
+              </RippleButton>
+            )}
+          </View>
+        )}
+        {/* 모서리 */}
+        <View style={styles.frame} pointerEvents="none">
           <View style={[styles.corner, styles.cornerTL]} />
           <View style={[styles.corner, styles.cornerTR]} />
           <View style={[styles.corner, styles.cornerBL]} />
           <View style={[styles.corner, styles.cornerBR]} />
-        </Pressable>
-      </View>
+        </View>
+        {camOk && (
+          <View style={styles.zoomRow}>
+            {([['기본', 0], ['확대', 0.25], ['더 확대', 0.5]] as const).map(([label, z]) => (
+              <Pressable
+                key={label}
+                onPress={() => setZoom(z)}
+                style={[styles.zoomChip, Math.abs(zoom - z) < 0.05 && styles.zoomChipOn]}
+                accessibilityLabel={`카메라 ${label}`}
+              >
+                <Text style={[styles.zoomText, Math.abs(zoom - z) < 0.05 && styles.zoomTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </Pressable>
+
+      <SafeAreaView style={styles.panel} edges={['bottom', 'left', 'right']}>
+      <Text style={styles.title}>{keepAll(balance(title))}</Text>
+      <Text style={styles.description}>{keepAll(bySentence(description))}</Text>
 
       {finding && (
         <View style={styles.noteCard} accessibilityLiveRegion="polite">
@@ -118,7 +154,7 @@ export default function QRScanScreen({ onScanned, onSettings, title = '침대 �
           <Text style={styles.noteText}>
             {badId
               ? '고유 번호를 넣어 주세요. QR 아래에 적힌 글자(예: B7Q2@192.168.1.2)예요.'
-              : '잘자요 침대 QR이 아니에요. 침대 모듈 윗면의 QR을 찍어 주세요.'}
+              : '잘자요 침대 QR이 아니에요. 침대 화면에 보이는 QR을 찍어 주세요.'}
           </Text>
         </View>
       )}
@@ -150,7 +186,7 @@ export default function QRScanScreen({ onScanned, onSettings, title = '침대 �
               </View>
             </View>
           </View>
-          <Text style={styles.whereText}>QR 코드는 침대 모듈 윗면에 붙어 있어요.</Text>
+          <Text style={styles.whereText}>침대 화면 위쪽의 QR 단추를 누르면 QR 코드가 나와요.</Text>
         </View>
       )}
 
@@ -188,18 +224,66 @@ export default function QRScanScreen({ onScanned, onSettings, title = '침대 �
         }}
         onClose={() => setTyping(false)}
       />
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#1D1614',
+  },
+  // 카메라 칸: 화면 위쪽 전부(아래 판 위까지)
+  cameraArea: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  // 가운데 모서리 표시 칸(누르기는 카메라 칸이 받는다)
+  frame: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '50%',
+    width: 240,
+    height: 240,
+    marginTop: -120,
+  },
+  zoomRow: {
+    position: 'absolute',
+    bottom: 24 + 16,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  zoomChip: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(29, 22, 20, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomChipOn: {
+    backgroundColor: '#FFFAF7',
+  },
+  zoomText: {
+    fontSize: 14,
+    fontFamily: font.semiBold,
+    color: '#FFFAF7',
+  },
+  zoomTextOn: {
+    color: '#2D2220',
+  },
+  // 아래 불투명 판: 제목·설명·안내·글자 단추
+  panel: {
     backgroundColor: '#F4F0ED',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -24,
     paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 16,
-    gap: 16,
+    paddingTop: 20,
+    paddingBottom: 4,
+    gap: 12,
   },
   title: {
     fontSize: Platform.OS === 'ios' ? 30 : 24,
@@ -267,29 +351,29 @@ const styles = StyleSheet.create({
     borderWidth: 4,
   },
   cornerTL: {
-    top: 40,
-    left: 40,
+    top: 0,
+    left: 0,
     borderRightWidth: 0,
     borderBottomWidth: 0,
     borderTopLeftRadius: 12,
   },
   cornerTR: {
-    top: 40,
-    right: 40,
+    top: 0,
+    right: 0,
     borderLeftWidth: 0,
     borderBottomWidth: 0,
     borderTopRightRadius: 12,
   },
   cornerBL: {
-    bottom: 40,
-    left: 40,
+    bottom: 0,
+    left: 0,
     borderRightWidth: 0,
     borderTopWidth: 0,
     borderBottomLeftRadius: 12,
   },
   cornerBR: {
-    bottom: 40,
-    right: 40,
+    bottom: 0,
+    right: 0,
     borderLeftWidth: 0,
     borderTopWidth: 0,
     borderBottomRightRadius: 12,

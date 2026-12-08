@@ -157,6 +157,55 @@ export function AlarmSheet({ open, alarm, onClose, onSave, onDelete, wait = null
   return (
     // 저장 중에는 바탕 누르기·끌어내리기·뒤로 가기로도 닫히지 않는다
     <BottomSheet open={open} onClose={locked ? noop : onClose} tall toEnd={failed}
+      // 11/26 "저장 버튼 가리지 않게": 저장·삭제 단추는 스크롤 밖 아래에 늘 보이게 둔다
+      footer={
+        <>
+      {/* busy · 울리는 중인 알람 */}
+      {ringing && <Text style={styles.busyNote}>지금 울리는 중인 알람이에요. 알람이 끝난 뒤에 바꿀 수 있어요.</Text>}
+
+      {/* savenote · 답이 없을 때 안내 */}
+      {failed && <Text style={styles.saveNote}>연결이 원활하지 않아요. 다시 시도해 주세요</Text>}
+
+      {/* actions · 버튼 묶음 */}
+      <View style={styles.actions}>
+        {/* action · 시트 버튼 */}
+        {/* 저장 중(busy): 체크 대신 돌아가는 표시와 "저장 중…". 피그마는 빈 버튼이지만 진행 중임을 보이려고 시안을 따른다.
+            답이 없으면 같은 자리가 "다시 시도"가 된다(같은 저장을 다시 보내도 침대는 하나만 저장한다) */}
+        {(!asking || locked) && (
+          <RippleButton
+            style={[styles.action, (ringing || offline) && !saving && styles.locked]}
+            rippleColor={color['on-ink']}
+            onPress={failed ? onRetry : save}
+            disabled={saving || ringing || offline}
+            accessibilityState={{ busy: saving, disabled: saving || ringing || offline }}
+          >
+            {saving && <Spinner color={color['on-ink']} />}
+            {!locked && (
+              <Image source={require('../../../assets/icons/check.svg')} style={[styles.icon22, styles.checkIcon]} />
+            )}
+            <Text style={styles.actionText}>{saving ? '저장 중…' : failed ? '다시 시도' : '저장'}</Text>
+          </RippleButton>
+        )}
+        {/* 취소: 기다리기를 그만두고 창을 닫는다 */}
+        {failed && (
+          <RippleButton style={[styles.action, styles.actionGray]} rippleColor={color.fg} onPress={onCancelWait}>
+            <Text style={[styles.actionText, styles.actionGrayText]}>취소</Text>
+          </RippleButton>
+        )}
+        {/* del · 지우기 버튼: 알람을 고칠 때만 */}
+        {alarm && (
+          <RippleButton
+            style={[styles.del, (locked || ringing || offline) && styles.locked]}
+            rippleColor={color.red}
+            onPress={onDelete}
+            disabled={locked || ringing || offline}
+          >
+            <Text style={styles.delText}>이 알람 삭제</Text>
+          </RippleButton>
+        )}
+      </View>
+        </>
+      }
       // shead · 시트 머리. 손잡이와 함께 잡고 끌어내리면 시트 전체가 내려간다
       header={
         <View style={styles.head}>
@@ -367,50 +416,6 @@ export function AlarmSheet({ open, alarm, onClose, onSave, onDelete, wait = null
         </View>
       )}
 
-      {/* busy · 울리는 중인 알람 */}
-      {ringing && <Text style={styles.busyNote}>지금 울리는 중인 알람이에요. 알람이 끝난 뒤에 바꿀 수 있어요.</Text>}
-
-      {/* savenote · 답이 없을 때 안내 */}
-      {failed && <Text style={styles.saveNote}>연결이 원활하지 않아요. 다시 시도해 주세요</Text>}
-
-      {/* actions · 버튼 묶음 */}
-      <View style={styles.actions}>
-        {/* action · 시트 버튼 */}
-        {/* 저장 중(busy): 체크 대신 돌아가는 표시와 "저장 중…". 피그마는 빈 버튼이지만 진행 중임을 보이려고 시안을 따른다.
-            답이 없으면 같은 자리가 "다시 시도"가 된다(같은 저장을 다시 보내도 침대는 하나만 저장한다) */}
-        {(!asking || locked) && (
-          <RippleButton
-            style={[styles.action, (ringing || offline) && !saving && styles.locked]}
-            rippleColor={color['on-ink']}
-            onPress={failed ? onRetry : save}
-            disabled={saving || ringing || offline}
-            accessibilityState={{ busy: saving, disabled: saving || ringing || offline }}
-          >
-            {saving && <Spinner color={color['on-ink']} />}
-            {!locked && (
-              <Image source={require('../../../assets/icons/check.svg')} style={[styles.icon22, styles.checkIcon]} />
-            )}
-            <Text style={styles.actionText}>{saving ? '저장 중…' : failed ? '다시 시도' : '저장'}</Text>
-          </RippleButton>
-        )}
-        {/* 취소: 기다리기를 그만두고 창을 닫는다 */}
-        {failed && (
-          <RippleButton style={[styles.action, styles.actionGray]} rippleColor={color.fg} onPress={onCancelWait}>
-            <Text style={[styles.actionText, styles.actionGrayText]}>취소</Text>
-          </RippleButton>
-        )}
-        {/* del · 지우기 버튼: 알람을 고칠 때만 */}
-        {alarm && (
-          <RippleButton
-            style={[styles.del, (locked || ringing || offline) && styles.locked]}
-            rippleColor={color.red}
-            onPress={onDelete}
-            disabled={locked || ringing || offline}
-          >
-            <Text style={styles.delText}>이 알람 삭제</Text>
-          </RippleButton>
-        )}
-      </View>
     </BottomSheet>
   )
 }

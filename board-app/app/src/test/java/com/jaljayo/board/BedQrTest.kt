@@ -60,7 +60,7 @@ class BedQrTest {
         val board = env["JALJAYO_BOARD_ID"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
             ?: env["JALJAYO_ANDROID_ID"]?.trim()?.takeIf { it.isNotEmpty() }?.let { HospitalBeds.boardId(it) }
             ?: return
-        val out = File(env["JALJAYO_QR_OUT"] ?: "build/qr").also { it.mkdirs() }
+        val out = File(env["JALJAYO_QR_OUT"] ?: System.getProperty("user.home") + "/aihub/tts_train_1118/board_int/qr").also { it.mkdirs() }
         val n = env["JALJAYO_QR_SLOTS"]?.toIntOrNull() ?: 3
         for (i in 1..n) {
             val id = "$board-$i"

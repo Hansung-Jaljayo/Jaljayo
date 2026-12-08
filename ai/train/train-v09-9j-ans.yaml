@@ -1,0 +1,26 @@
+# 9j(11/06): 9i-ans(train-v09-9i-ans.yaml)와 시작 모델·학습률·바퀴 수·묶음 크기·seed·길이 제한·손실 대상(정답 줄만)이 같고, 데이터와 걸음 수만 다르다.
+# 데이터 v0.9-round9j-1106: 9i(16,138)에 경계 확인 문장 오답에서 정한 보강 58개를 넣은 16,196줄(빼는 줄 없음).
+# 걸음 수: 16,196 / 8 = 2,025묶음(마지막 묶음 4줄). transformers 4.47.1 Trainer는 덜 찬 묶음도 쓰고 바퀴 끝 남은 1묶음으로 한 걸음 더 가서 바퀴당 254걸음, 8바퀴 2,032.
+# 성능 비교는 9i 기반 누적판 9j 대 9h(9i 모델은 받아 두지 않음).
+# 서버에는 학습 코드, ai/spec(v09 포함), ai/train/templates/, ai/data/scripts/build_train_text.py, 이 데이터 폴더의 train_text.jsonl·dev_text.jsonl·manifest.json만 전달.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9j-1106
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2032
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

@@ -1,0 +1,50 @@
+출처: https://github.com/QwenAudio/SenseVoice/issues/286
+저장: 20261116
+
+[질문] Yingfeng617048 2026-03-30T14:12:38Z
+commercial use clarification for sensevoicesmall in paid desktop software
+
+hello,
+
+i am developing a windows desktop video editing tool for chinese speech transcription and rough-cut editing.
+i would like to integrate `sensevoicesmall` as the local speech recognition engine.
+
+my intended use case is:
+
+1. the software is a locally deployed desktop application;
+2. users pay for the software license / product;
+3. audio and video data are processed locally on the user’s device or on our own controlled server;
+4. we do not resell the model itself as a standalone product;
+5. we would keep all required copyright notices, license texts, and attribution information.
+
+before using `sensevoicesmall` in a commercial product, i would like to confirm the licensing scope clearly.
+
+could you please confirm the following:
+
+1. is `sensevoicesmall` allowed to be used in a paid commercial desktop software product?
+2. is local deployment for end users allowed in such a commercial scenario?
+3. is bundling the model with a paid software installer permitted?
+4. are there any additional restrictions on commercial distribution, paid licensing, or software sales?
+5. which exact license / model license / terms should be followed for the model weights?
+6. if the code license and model-weight license are different, which document should be treated as the governing license for commercial use?
+
+if possible, please provide the official license reference or a written clarification that we can keep for compliance review.
+
+a reply in this github issue is sufficient for our internal compliance record.
+
+thank you very much.
+
+[답변] LauraGPT (MEMBER) 2026-05-20T05:14:06Z
+Hi,
+
+Regarding the license:
+
+1. **FunASR framework code**: Released under permissive open-source license (MIT/Apache-2.0), free for commercial use.
+
+2. **FunASR's own model weights** (including Paraformer, SenseVoice, Fun-ASR-Nano, FSMN-VAD, CT-Transformer, CAM++, etc.): **Commercial use is permitted**, subject to the FunASR Model License — you must attribute the source and retain the model name.
+
+3. **Third-party/community models** (e.g., Whisper, Qwen-Audio, etc.): Please follow the original license of each respective model.
+
+In summary: for the models developed and released by our team (FunASR/FunAudioLLM), you are free to use them commercially as long as you provide proper attribution.
+
+For your desktop video editing software using SenseVoiceSmall for local speech transcription: **yes, this is permitted for commercial use**. Your use case (local processing, not reselling the model) is perfectly fine. Please include attribution to FunASR/SenseVoice.

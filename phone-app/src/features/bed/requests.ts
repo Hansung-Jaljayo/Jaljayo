@@ -13,6 +13,8 @@ export type BedMessage =
   | { type: 'resv-cancel'; body: null }
   // 등록: QR로 읽은 침대를 같은 와이파이에서 찾기 / 이 폰을 등록하기
   | { type: 'bed-find'; body: { qr: string } }
+  // 11/26: 이름 고르기를 열 때 지금 쓸 수 없는 이름 묻기(답 used)
+  | { type: 'names-used'; body?: null }
   | { type: 'bed-register'; body: { qr: string; replace: boolean } }
   // 와이파이 처음 설정: 침대 와이파이에 붙기 / 주변 와이파이 목록 / 공유기 와이파이로 옮기기
   | { type: 'wifi-join'; body: null }

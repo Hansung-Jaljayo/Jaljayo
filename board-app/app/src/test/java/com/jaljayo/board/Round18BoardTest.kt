@@ -67,11 +67,10 @@ class Round18BoardTest {
         assertEquals(Purpose.READ, t.state.reservation?.purpose)
         assertEquals(r0.reservation!!.atMs, t.state.reservation!!.atMs)   // 시각은 그대로
         assertEquals(Rules.DEFAULTS.getValue(Purpose.READ), t.state.reservation!!.target)
-        // 다른 예약 자세를 말하면 바꾸지 않는다
-        val w = say(r0, "잠 자세 예약 티비로 바꿔", "<maum_0>(command=change_reserve_purpose, target=sleep, purpose=tv, confirm=no)<maum_end>")
-        assertEquals(Purpose.REST, w.state.reservation?.purpose)
-        // 예약이 없으면 새 예약을 맞출지 묻는다(11/13)
-        assertEquals("독서 자세 예약을 맞출까요?", say(flat, "예약 독서로 바꿔", "<maum_0>(command=change_reserve_purpose, target=none, purpose=read, confirm=no)<maum_end>").say)
+        // 11/23(24차, 11-64): 옛 예약 자세는 적지 않으므로 말한 새 자세로 바꾼다. 예약이 없으면 새 예약을 만들고 시각을 묻는다
+        val w = say(r0, "잠 자세 예약 티비로 바꿔", "<maum_0>(command=reserve, purpose=tv, date=none, ampm=none, time=none, time_type=none, confirm=no)<maum_end>")
+        assertEquals(Purpose.TV, w.state.reservation?.purpose)
+        assertEquals("몇 시에 바꿀까요?", say(flat, "예약 독서로 바꿔", "<maum_0>(command=reserve, purpose=read, date=none, ampm=none, time=none, time_type=none, confirm=no)<maum_end>").say)
     }
 
     @Test fun joinedAngles() {

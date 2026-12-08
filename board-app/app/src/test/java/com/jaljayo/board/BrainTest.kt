@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.jaljayo.board.brain.Purpose
+import org.junit.Assert.assertTrue
 import java.io.File
 
 // 상황별 침대 동작 표의 대표 줄을 그대로 시험한다
@@ -23,6 +25,19 @@ class BrainTest {
         return brain.handle(s, heard, r.cmd, out)
     }
     private fun arrive(s: BedState) = s.copy(angles = s.target)
+
+    // 11/25: 독서 자세를 부른 뒤 "평평하게"를 하면 자세에서 벗어나, 그 뒤 조절이 독서 자세 기억을 덮어쓰지 않는다. 이미 그 자세면 "이미 ○ 자세예요"
+    @Test fun flatLeavesPostureAndAlreadyThere() {
+        val CALL = "<maum_0>(command=call, purpose=read, confirm=no)<maum_end>"
+        val read = arrive(say(BedState(), "독서 자세로 바꿔 줘", CALL).state)
+        val mem = read.memory[Purpose.READ]
+        val flat = arrive(say(read, "평평하게 해 줘", "<maum_0>(command=adjust, part=both, direction=none, amount=0, amount_type=target, confirm=no)<maum_end>").state)
+        assertEquals(Purpose.FLAT, flat.purpose)
+        val up = arrive(say(flat, "머리 이십 도로 올려 줘", "<maum_0>(command=adjust, part=head, direction=none, amount=20, amount_type=target, confirm=no)<maum_end>").state)
+        assertEquals(mem, up.memory[Purpose.READ])
+        val again = say(read, "독서 자세로 바꿔 줘", CALL)
+        assertTrue(again.say, again.say.startsWith("이미 독서 자세예요"))
+    }
 
     @Test fun headUpMovesThenReportsAfter() {
         val t = say(BedState(), "머리 올려", "<maum_0>(command=adjust, part=head, direction=up, amount=none, amount_type=none, confirm=no)<maum_end>")
@@ -53,8 +68,9 @@ class BrainTest {
         val moving = say(BedState(), "머리 삼십 도로 올려 봐", "<maum_0>(command=adjust, part=head, direction=up, amount=30, amount_type=target, confirm=no)<maum_end>").state
             .copy(angles = Angles(18.4, 0.0))
         val t = brain.quickStop(moving, "멈춰")!!
-        assertEquals("머리를 18도까지 올리고 멈췄어요", t.say)
-        assertEquals(t.state.angles, t.state.target)
+        // 11/26: 5도 제한을 풀어 멈춘 자리(18.4도 → 18도)에 선다
+        assertEquals("머리를 18도까지 올리고 멈췄어요", t.state.let { _ -> t.say })
+        assertEquals(Angles(18.0, 0.0), t.state.target)
         assertEquals("", t.state.after)
         assertNull(brain.quickStop(arrive(moving), "머리 올려"))
     }
@@ -69,9 +85,9 @@ class BrainTest {
 
     @Test fun reserveWishAsks() {
         val t = say(BedState(), "삼십분 뒤에 잘 거야", "<maum_0>(command=reserve, purpose=flat, date=none, ampm=none, time=00:30, time_type=relative, confirm=yes)<maum_end>")
-        assertEquals("삼십 분 뒤에 평평하게 바꾸도록 예약할까요?", t.say)
+        assertEquals("삼십 분 뒤에 평평하게 하도록 예약할까요?", t.say)
         val y = say(t.state, "응", "<maum_2>(type=yes, value=none)<maum_end>")
-        assertEquals("삼십 분 뒤에 평평하게 바꾸도록 예약했어요", y.say)
+        assertEquals("삼십 분 뒤에 평평하게 하도록 예약했어요", y.say)
         assertNotNull(y.state.reservation)
     }
 
@@ -536,7 +552,8 @@ class BrainTest {
 
     @Test fun wishAskedForClockStillAsksConsent() {
         val t = say(BedState(), "알람 하나 있었으면 좋겠어", "<maum_1>(command=set, date=none, ampm=none, time=none, time_type=none, type=none, repeat=none, days=none, confirm=yes)<maum_end>")
-        val a = say(asked(t), "오전 일곱 시", "<maum_2>(type=time, value=am_07:00)<maum_end>")
+        // 11/23(11-61): 날짜 없는 시각은 오늘이라, 시험 시각(오후 5시)보다 뒤인 오후 일곱 시로 바꿈
+        val a = say(asked(t), "오후 일곱 시", "<maum_2>(type=time, value=pm_07:00)<maum_end>")
         assertEquals(0, a.state.alarms.size)
         assertEquals("confirm", a.state.pending?.kind)
     }
@@ -642,7 +659,7 @@ class BrainTest {
         assertEquals(2, m.state.alarms.single().level)
     }
 
-    // 난이도·종류를 묻는 중 다른 알람을 가리키면 새 요청으로 처리하고, 바람이면 실행 전에 묻는다(재현 시험)
+    // 난이도·종류를 묻는 중 다른 알람을 가리키면 새 요청으로 처리하고, 바람이면 실행 전에 묻는다(재현)
     private val lv = { level: String, target: String, confirm: String -> "<maum_1>(command=change_level, target=$target, target_ampm=none, target_days=none, level=$level, date=none, scope=none, target_type=question, target_order=none, context=alarm, confirm=$confirm)<maum_end>" }
     private fun twoQuestionAlarms(): BedState {
         val a = say(BedState(), "일곱 시 덧셈", "<maum_1>(command=set, date=none, ampm=am, time=07:00, time_type=absolute, type=question, repeat=weekly, days=daily, confirm=no)<maum_end>").state

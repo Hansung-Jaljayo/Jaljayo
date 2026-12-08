@@ -39,7 +39,7 @@ class AppApi {
                 val t = Angles(b.getDouble("head").coerceIn(0.0, Rules.LIMIT[Part.HEAD]), b.getDouble("leg").coerceIn(0.0, Rules.LIMIT[Part.LEG]))
                 done(s.copy(undo = s.target to s.purpose, moveStart = s.angles, target = t, purpose = null, after = "", pending = null, lastMoveWasTarget = true))
             }
-            "bed-stop" -> done(s.copy(target = s.angles, after = "", pending = null))
+            "bed-stop" -> done(s.copy(target = Brain.stopAt(s.angles), after = "", pending = null))   // 11/26: 폰에서 손을 떼 멈출 때도 가장 가까운 5도 자리
             "pose-save" -> {
                 val b = body ?: return refuse(BAD)
                 val p = Purpose.of(b.getString("preset")) ?: return refuse(BAD)
@@ -166,6 +166,7 @@ class AppApi {
             .put("alarms", JSONArray(s.alarms.filter { it.parent == null }.map { a -> appAlarm(a, today, extras[a.id], s.alarms.filter { it.parent == a.id }.mapNotNull { it.onceDate }.toSet()) }))
             .put("resv", s.reservation?.let { appReservation(it, nowMs) } ?: JSONObject.NULL)
             .put("presets", presets)
+            .put("ward", s.ward).put("bedName", s.name)   // 11/26: 앱이 붙자마자 병원용인지·침대 이름을 알아 화면 이름을 맞춘다(전엔 QR을 다시 찍어야 바뀜)
     }
 
     private fun appAlarm(a: AlarmItem, today: LocalDate, ex: JSONObject?, moved: Set<LocalDate>): JSONObject {

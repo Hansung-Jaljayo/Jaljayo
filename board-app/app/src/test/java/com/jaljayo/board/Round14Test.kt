@@ -74,9 +74,9 @@ class Round14Test {
         val preset = say(at, "독서 이십 삼십 해 줘", "<maum_0>(command=set_angles, purpose=read, head=20, leg=30, confirm=no)<maum_end>")
         assertEquals(at.target, preset.state.target)   // 침대는 안 움직임
         assertEquals(Angles(20.0, 30.0), preset.state.memory[Purpose.READ])
-        assertEquals("독서 자세를 머리 20도, 다리 30도로 맞췄어요", preset.say)
+        assertEquals("독서 자세를 머리 20도, 다리 30도로 저장했어요", preset.say)   // 11/23(개선점 10): 저장값만 바꾸면 "저장했어요"
         val presetAsk = say(at, "독서 이십 삼십", "<maum_0>(command=set_angles, purpose=read, head=20, leg=30, confirm=yes)<maum_end>")
-        assertEquals("독서 자세를 머리 20도, 다리 30도로 맞출까요?", presetAsk.say)
+        assertEquals("독서 자세를 머리 20도, 다리 30도로 저장할까요?", presetAsk.say)   // 11/23(개선점 10): 저장값만 바꾸므로
         assertNull(presetAsk.state.memory[Purpose.READ])
     }
 
@@ -139,8 +139,11 @@ class Round14Test {
         assertTrue(Hearing.normalize("알람4흘 동안 꺼줘"), Hearing.normalize("알람4흘 동안 꺼줘").contains("알람 사흘"))
         assertTrue(Hearing.normalize("2틀 뒤에 깨워").startsWith("이틀"))
         assertTrue(Hearing.normalize("30도 20도 해줘").startsWith("삼십 도 이십 도"))
-        assertTrue(Hearing.wake("잘자요보에").woke)
-        assertTrue(Hearing.wake("잘 자요 머리 올려").woke)
+        assertFalse(Hearing.wake("잘자요보에").woke)
+        assertFalse(Hearing.wake("잘 자요 머리 올려").woke)   // 11/25: 부르는 말 하나뿐일 때만
+        assertTrue(Hearing.wake("잘 자요").woke)
+        assertFalse(Hearing.wake("지금부터 잘자요 팀 시연 시작하겠습니다").woke)
+        assertFalse(Hearing.wake("잘자요 팀 시연 시작하겠습니다").woke)
         assertFalse(Hearing.wake("잘자는 법 알려 줘").woke)
     }
 
@@ -150,6 +153,6 @@ class Round14Test {
         assertTrue(spec.parse("<maum_0>(command=adjust, part=head, direction=up, amount=30, amount_type=target, confirm=no)<maum_end>") is Spec.Result.Bad)
         assertTrue(spec.parse("<maum_0>(command=adjust, part=head, direction=up, amount=large, amount_type=target, confirm=no)<maum_end>") is Spec.Result.Bad)
         // 11/11 규격(17차)부터 두 각도 칸에 none이 들어올 수 있다. 자세 이름 없이 하나만 오면 보드가 두 각도를 묻는다(Round18BoardTest)
-        assertTrue(spec.parse("<maum_0>(command=set_angles, purpose=none, head=none, leg=20, confirm=no)<maum_end>") is Spec.Result.Ok)
+        assertTrue(spec.parse(Spec.upgrade("<maum_0>(command=set_angles, purpose=none, head=none, leg=20, confirm=no)<maum_end>")) is Spec.Result.Ok)   // 11/23: 23차 규격의 amount_type이 없는 옛 출력은 upgrade로 target을 붙여 받는다
     }
 }

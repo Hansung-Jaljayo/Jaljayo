@@ -1,6 +1,6 @@
 import { Image } from 'expo-image'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { BackHandler, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ClockBand } from '@/components/ClockBand'
@@ -288,6 +288,69 @@ export function AlarmTab() {
 
   const sorted = [...alarms].sort((x, y) => x.time - y.time)
 
+  // 11/26: 알람을 꾹 누르면 고르기 모드. 줄마다 동그란 고르기 표시가 생기고, 고른 것 삭제·전체 삭제를 할 수 있다
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<number[]>([])
+  const [delAsk, setDelAsk] = useState<number[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const endPick = useCallback(() => {
+    setPicking(false)
+    setPicked([])
+  }, [])
+  useEffect(() => {
+    if (!picking) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!deleting) endPick()
+      return true
+    })
+    return () => sub.remove()
+  }, [picking, deleting, endPick])
+  const startPick = (id: number) => {
+    if (offline) return
+    setPicking(true)
+    setPicked([id])
+  }
+  const flip = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  // 고른 알람을 하나씩 침대에 지운다(울리는 중·저장 중인 알람은 건너뛰고 알린다)
+  const removeMany = (ids: number[]) => {
+    if (offline) return
+    const skip = ids.filter((id) => ringing(id) || isBusy(id))
+    const go = ids.filter((id) => !skip.includes(id))
+    if (!go.length) {
+      setNote({ title: '지울 수 없는 알람이에요', message: '울리는 중이거나 저장 중인 알람은 끝난 뒤에 지울 수 있어요.' })
+      return
+    }
+    setDeleting(true)
+    let failed = 0
+    const next = (i: number) => {
+      if (i >= go.length) {
+        setDeleting(false)
+        endPick()
+        if (failed || skip.length)
+          setNote({
+            title: failed ? '일부 알람을 지우지 못했어요' : '울리는 중인 알람은 남겨 뒀어요',
+            message: failed ? '연결이 원활하지 않아요. 다시 시도해 주세요.' : '알람이 끝난 뒤에 지울 수 있어요.',
+          })
+        return
+      }
+      const id = go[i]
+      startBedRequest(
+        { type: 'alarm-delete', body: { id } },
+        {
+          onAck: () => {
+            setAlarms((list) => list.filter((a) => a.id !== id))
+            next(i + 1)
+          },
+          onTimeout: () => {
+            failed++
+            next(i + 1)
+          },
+        },
+      )
+    }
+    next(0)
+  }
+
   // 알람을 쓸 수 없게 되면 열려 있던 알람 창과 확인 창을 닫고, 기다리던 저장은 그만둔다
   const bed = useBedInfo()
   const noButton = !bed.hasButton
@@ -316,7 +379,7 @@ export function AlarmTab() {
           alarmOff && styles.bodyFill,
           {
             paddingTop: insets.top + space[6],
-            paddingBottom: TAB_BAR_SPACE + insets.bottom,
+            paddingBottom: TAB_BAR_SPACE + insets.bottom + (picking ? 200 : 0),
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -348,22 +411,60 @@ export function AlarmTab() {
                   alarm={a}
                   waiting={a.id in waitOn}
                   locked={!bedNow.connected}
-                  onPress={() => openSheet(a)}
+                  picking={picking}
+                  picked={picked.includes(a.id)}
+                  onPress={() => (picking ? !deleting && flip(a.id) : openSheet(a))}
+                  onLongPress={() => (picking ? undefined : startPick(a.id))}
                   onToggle={(on) => toggle(a.id, on)}
                 />
               ))}
             </View>
-            {/* 연결이 끊기면 알람 추가·알람 줄·스위치를 흐리게 막는다(시안 .off-line) */}
-            <View style={[styles.addShadow, !bedNow.connected && styles.lockDim]} pointerEvents={bedNow.connected ? 'auto' : 'none'}>
-              <RippleButton style={styles.add} onPress={() => openSheet(null)}>
-                <Image source={require('../../../assets/icons/plus.svg')} style={styles.icon20} />
-                <Text style={styles.addText}>알람 추가</Text>
-              </RippleButton>
-            </View>
+            {(
+              /* 연결이 끊기면 알람 추가·알람 줄·스위치를 흐리게 막는다(시안 .off-line) */
+              <View style={[styles.addShadow, (!bedNow.connected || picking) && styles.lockDim]} pointerEvents={bedNow.connected && !picking ? 'auto' : 'none'}>
+                <RippleButton style={styles.add} onPress={() => openSheet(null)}>
+                  <Image source={require('../../../assets/icons/plus.svg')} style={styles.icon20} />
+                  <Text style={styles.addText}>알람 추가</Text>
+                </RippleButton>
+              </View>
+            )}
           </>
         )}
         </Fade>
       </PullScroll>
+      {/* 11/26: 고르기 모드의 단추는 목록을 밀지 않게 탭 막대 위에 떠 있는 판으로 둔다 */}
+      {picking && (
+        <View style={[styles.pickFloat, { bottom: TAB_BAR_SPACE + insets.bottom }]}>
+          <View style={styles.pickBar}>
+            <Text style={styles.pickCount}>{picked.length}개 선택</Text>
+            <RippleButton
+              style={styles.pickAll}
+              onPress={() => setPicked(picked.length === sorted.length ? [] : sorted.map((a) => a.id))}
+              disabled={deleting}
+            >
+              <Text style={styles.pickAllText}>{picked.length === sorted.length ? '모두 풀기' : '모두 고르기'}</Text>
+            </RippleButton>
+          </View>
+              <View style={styles.pickActions}>
+            <View style={styles.pickRow}>
+              <RippleButton style={[styles.pickBtn, styles.pickGray]} rippleColor={color.fg} onPress={endPick} disabled={deleting}>
+                <Text style={styles.pickGrayText}>취소</Text>
+              </RippleButton>
+              <RippleButton
+                style={[styles.pickBtn, styles.pickRed, (!picked.length || deleting) && styles.lockDim]}
+                rippleColor={color['on-ink']}
+                onPress={() => setDelAsk(picked)}
+                disabled={!picked.length || deleting}
+              >
+                <Text style={styles.pickRedText}>{deleting ? '지우는 중…' : `삭제${picked.length ? ` (${picked.length})` : ''}`}</Text>
+              </RippleButton>
+            </View>
+            <RippleButton style={[styles.pickBtn, styles.pickLine]} rippleColor={color.red} onPress={() => setDelAsk(sorted.map((a) => a.id))} disabled={deleting || !sorted.length}>
+              <Text style={styles.pickLineText}>전체 삭제</Text>
+            </RippleButton>
+          </View>
+        </View>
+      )}
       <AlarmSheet
         open={sheetOpen}
         alarm={editing}
@@ -395,6 +496,19 @@ export function AlarmTab() {
           ok?.()
         }}
         onClose={closeClash}
+      />
+      <ConfirmDialog
+        open={delAsk != null}
+        title={delAsk && delAsk.length === sorted.length && sorted.length > 1 ? '알람을 모두 지울까요?' : `알람 ${delAsk?.length ?? 0}개를 지울까요?`}
+        message="지운 알람은 되돌릴 수 없어요."
+        okLabel="삭제"
+        noLabel="취소"
+        onOk={() => {
+          const ids = delAsk ?? []
+          setDelAsk(null)
+          removeMany(ids)
+        }}
+        onClose={() => setDelAsk(null)}
       />
       <ConfirmDialog open={note != null} title={note?.title ?? ''} message={note?.message ?? ''} onOk={closeNote} onClose={closeNote} />
     </View>
@@ -446,13 +560,19 @@ function AlarmRow({
   alarm,
   waiting,
   locked,
+  picking,
+  picked,
   onPress,
+  onLongPress,
   onToggle,
 }: {
   alarm: Alarm
   waiting: boolean
   locked: boolean
+  picking: boolean
+  picked: boolean
   onPress: () => void
+  onLongPress: () => void
   onToggle: (on: boolean) => void
 }) {
   const { ampm, hm } = clockParts(alarm.time)
@@ -460,7 +580,16 @@ function AlarmRow({
   const dim = (!alarm.on || alarm.pauseTo != null) && styles.off
   return (
     <View style={styles.rowShadow}>
-      <RippleButton style={styles.row} onPress={onPress} disabled={locked} accessibilityLabel={`${clockLabel(alarm.time)} 알람 고치기`}>
+      <RippleButton
+        style={styles.row}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={400}
+        disabled={locked}
+        role={picking ? 'checkbox' : undefined}
+        accessibilityState={picking ? { checked: picked } : undefined}
+        accessibilityLabel={picking ? `${clockLabel(alarm.time)} 알람 고르기` : `${clockLabel(alarm.time)} 알람 고치기`}
+      >
         <View style={[styles.main, locked && styles.lockDim]}>
           <View style={[styles.at, dim]}>
             <Text style={styles.atAmpm}>{ampm}</Text>
@@ -468,8 +597,8 @@ function AlarmRow({
           </View>
           <Text style={[styles.meta, dim]}>{alarmMetaLabel(alarm)}</Text>
         </View>
-        {/* 답을 기다리는 동안 스위치만 흐리게(시안 .sw.wait) */}
-        <View style={locked ? styles.lockDim : waiting && styles.off}>
+        {/* 답을 기다리는 동안 스위치만 흐리게(시안 .sw.wait). 고르기 모드에서는 스위치를 숨긴다 */}
+        <View style={[locked ? styles.lockDim : waiting && styles.off, picking && styles.hidden]} pointerEvents={picking ? 'none' : 'auto'}>
           <Switch
             value={alarm.on}
             onValueChange={onToggle}
@@ -477,6 +606,12 @@ function AlarmRow({
             accessibilityLabel={`${clockLabel(alarm.time)} 알람 켜기`}
           />
         </View>
+        {/* 고르기 모드: 스위치 자리에 동그란 고르기 표시(줄 안 글이 움직이지 않게 같은 자리) */}
+        {picking && (
+          <View style={styles.tickWrap} pointerEvents="none">
+            <View style={[styles.tick, picked && styles.tickOn]}>{picked && <View style={styles.tickDot} />}</View>
+          </View>
+        )}
       </RippleButton>
     </View>
   )
@@ -600,4 +735,25 @@ const styles = StyleSheet.create({
   },
   icon20: { width: 20, height: 20 },
   addText: { fontFamily: font.bold, fontSize: 17, color: color.fg },
+
+  // 고르기 모드(11/26)
+  hidden: { opacity: 0 },
+  tickWrap: { position: 'absolute', right: space[16] + 10, top: 0, bottom: 0, justifyContent: 'center' },
+  tick: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: color.line, alignItems: 'center', justifyContent: 'center' },
+  tickOn: { borderColor: color.red, backgroundColor: color.red },
+  tickDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.card },
+  pickFloat: { position: 'absolute', left: 18, right: 18, padding: space[12], gap: space[8], borderRadius: radius[24], backgroundColor: color.bg, boxShadow: shadow.sheetTop },
+  pickBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[6] },
+  pickCount: { fontFamily: font.bold, fontSize: 17, color: color.fg },
+  pickAll: { paddingVertical: space[8], paddingHorizontal: space[12], borderRadius: radius[20] },
+  pickAllText: { fontFamily: font.semiBold, fontSize: 15, color: color.muted },
+  pickActions: { gap: space[8] },
+  pickRow: { flexDirection: 'row', gap: space[8] },
+  pickBtn: { flex: 1, height: 56, borderRadius: radius[20], alignItems: 'center', justifyContent: 'center' },
+  pickGray: { backgroundColor: color.card, boxShadow: shadow.card },
+  pickGrayText: { fontFamily: font.bold, fontSize: 17, color: color.fg },
+  pickRed: { backgroundColor: color.red },
+  pickRedText: { fontFamily: font.bold, fontSize: 17, color: color.card },
+  pickLine: { flex: 0, borderWidth: 1.5, borderColor: color.red, backgroundColor: 'transparent' },
+  pickLineText: { fontFamily: font.bold, fontSize: 17, color: color.red },
 })

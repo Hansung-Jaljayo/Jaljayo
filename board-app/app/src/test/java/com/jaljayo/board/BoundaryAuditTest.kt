@@ -245,7 +245,8 @@ class BoundaryAuditTest {
         // 움직이는 중에 그만하라고 하면 멈춘다
         val moving = q.copy(target = com.jaljayo.board.brain.Angles(60.0, 7.0))
         val j = say(moving, "멈춰", "<maum_2>(type=cancel, value=none)<maum_end>")
-        assertTrue(!j.state.moving); assertNull(j.state.pending)
+        // 11/26: 멈추면 가장 가까운 5도 자리로 간다(33도 → 35도)
+        assertEquals(com.jaljayo.board.brain.Brain.stopAt(moving.angles), j.state.target); assertNull(j.state.pending)
     }
 
     @Test fun postureMentionsUseWordBoundaries() {
@@ -289,7 +290,8 @@ class BoundaryAuditTest {
         // 시각을 묻는 중이면 지금처럼 그 질문에 채운다
         val e = say(s, "알람 맞춰 줘", "<maum_1>(command=set, date=none, ampm=none, time=none, time_type=none, type=none, repeat=none, days=none, confirm=no)<maum_end>")
         assertEquals("set_time", e.state.pending?.kind)
-        val f = say(e.state, "오전 여섯 시요", "<maum_2>(type=time, value=am_06:00)<maum_end>")
-        assertEquals(LocalTime.of(6, 0), f.state.alarms.single().time)
+        // 11/23(11-61): 날짜 없는 시각은 오늘이라, 시험 시각(오전 6시 정각)과 같은 시각은 이미 지난 시각이 된다. 여섯 시 반으로 바꿈
+        val f = say(e.state, "오전 여섯 시 반이요", "<maum_2>(type=time, value=am_06:30)<maum_end>")
+        assertEquals(LocalTime.of(6, 30), f.state.alarms.single().time)
     }
 }

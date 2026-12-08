@@ -24,6 +24,6 @@
     });
   </script>
   <iframe id="ward-frame" title="잘자요 병상용 3인실 시연"></iframe>
-  <nav class="mode-switch" aria-label="시연 환경"><a href="../">가정용</a><a href="./" aria-current="page">병상용</a></nav><script>/* 11/18: 가정용·병상용 버튼을 눌러도 주소 뒤 ?board=… 가 따라가게(보드 연결이 끊기지 않게). 보이는 것은 그대로 */(function(){var q=location.search;if(!/[?&]board=/.test(q))return;document.querySelectorAll('.mode-switch a').forEach(function(a){a.setAttribute('href',a.getAttribute('href').split('?')[0]+q)})})()</script>
+  <nav class="mode-switch" aria-label="시연 환경"><a href="../">가정용</a><a href="./" aria-current="page">병상용</a></nav><script>/* 11/18: 가정용·병상용 버튼을 눌러도 주소 뒤 ?board=… 가 따라가게(보드 연결이 끊기지 않게). 보이는 것은 그대로 */(function(){var q=location.search;if(!/[?&]board=/.test(q))return;document.querySelectorAll('.mode-switch a').forEach(function(a){a.setAttribute('href',a.getAttribute('href').split('?')[0]+q)})})()</script><script src="../mode-sync.js?v=1"></script>
 <script>document.getElementById('ward-frame').src='content/'+(location.search?location.search+'&':'?')+'v='+Date.now()  /* 11/17: ?board=… 를 안쪽 화면에 넘김 */</script></body>
 </html>

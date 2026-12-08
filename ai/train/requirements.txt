@@ -1,0 +1,6 @@
+# torch는 서버에 깔린 CUDA 버전에 맞는 것을 씁니다(2.3 이상)
+torch>=2.3
+transformers==4.47.1
+accelerate==1.1.1
+safetensors
+pyyaml

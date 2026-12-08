@@ -162,9 +162,9 @@ function drawRoom(head, leg) {
 let move = null, hold = null
 window.setBed = (head, leg) => { const [h, l] = clampA(head, leg); move = hold = null; current.head = h; current.leg = l; dirty = true }
 // 그 각도까지 ms 동안 앱과 같은 곡선(이차 ease-in-out)으로
-window.moveBed = (head, leg, ms) => {
+window.moveBed = (head, leg, ms, linear) => {   // 11/25: linear=보드 실제 각도를 이어 따라갈 때(구간마다 곡선이면 울컥거림)
   const [h, l] = clampA(head, leg); hold = null
-  move = { from: { ...current }, to: { head: h, leg: l }, t0: performance.now(), dur: Math.max(1, Number(ms) || 1) }
+  move = { from: { ...current }, to: { head: h, leg: l }, t0: performance.now(), dur: Math.max(1, Number(ms) || 1), linear: !!linear }
 }
 // ±를 누르는 동안: 그 부분을 1초에 15도씩
 window.holdBed = (part, dir) => { move = null; hold = { part: part === 'head' ? 'head' : 'leg', dir: dir < 0 ? -1 : 1, last: performance.now() } }
@@ -172,7 +172,7 @@ addEventListener('resize', () => { place = null; dirty = true })
 
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
 const at = (t) => {
-  const k = Math.min(1, (t - move.t0) / move.dur), e = ease(k)
+  const k = Math.min(1, (t - move.t0) / move.dur), e = move.linear ? k : ease(k)
   return [move.from.head + (move.to.head - move.from.head) * e, move.from.leg + (move.to.leg - move.from.leg) * e, k]
 }
 function tick(t) {

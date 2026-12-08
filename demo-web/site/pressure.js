@@ -35,6 +35,9 @@ export function initPressure({remote,link}){
   let value=null;
   if(src==='virtual'){vValue+=(vTarget-vValue)*.4;if(Math.abs(vTarget-vValue)<2)vValue=vTarget;value=Math.round(vValue)}
   else if(src==='real')value=real;
+  // 11/26: 화면이 직접 받은 값이 없으면 보드가 알려 준 센서 값(보드 USB에 꽂은 센서)을 쓴다
+  let boardSrc=false;
+  if(value==null&&link.enabled&&board&&board.sensor&&typeof board.sensor.value==='number'&&now-boardAt<2000){value=board.sensor.value;boardSrc=true}
   occupied=value==null?null:value>=line;
   if(src)shown=true;
 
@@ -62,19 +65,22 @@ export function initPressure({remote,link}){
    judged=occupied;countMs=localEmptySince==null?null:now-localEmptySince;
   }else localEmptySince=null;
 
-  const counting=judged===false&&countMs!=null;
+  // 11/26: 보드는 빈 시간을 늘 보내므로, 침대에서 나와야 꺼지는 알람이 울릴 때만 센다(알람이 꺼진 뒤 "확인 중 3"이 남던 것 고침)
+  const counting=judged===false&&countMs!=null&&ringing&&leave;
   $('pressure').hidden=!shown;
-  $('pressure-source').textContent=(src==='real'?'실제 센서':src==='virtual'?'가상 센서 · 키보드':'센서 없음')+' / '+(link.enabled?(linked?'보드 판정':'보드 끊김'):'보드 없이 화면만');
-  $('pressure-fill').style.width=(value==null?0:value/MAX*100)+'%';
-  $('pressure-fill').classList.toggle('over',occupied===true);
-  $('pressure-line').style.left=line/MAX*100+'%';
+  $('pressure-source').textContent=(src==='real'?'실제 센서':src==='virtual'?'가상 센서 · 키보드':boardSrc?(board.sensor.virtual?'보드 가상 센서':'보드 센서'):'센서 없음')+' / '+(link.enabled?(linked?'보드 판정':'보드 끊김'):'보드 없이 화면만');
+  // 11/26: 큰 반원 눈금과 바늘. 바늘이 눌림 값을 따라 움직이고, 붉은 눈금이 사람 기준선이다
+  const SWEEP=200,LEN=279.25,frac=value==null?0:Math.min(1,value/MAX);
+  $('pg-fill').style.strokeDasharray=`${LEN*frac} ${LEN+10}`;
+  $('pg-fill').classList.toggle('over',occupied===true);
+  $('pg-needle').style.transform=`rotate(${170+SWEEP*frac}deg)`;
+  $('pg-needle').classList.toggle('idle',value==null);
+  $('pg-tick').style.transform=`rotate(${170+SWEEP*line/MAX}deg)`;
   $('pressure-value').textContent=value==null?'없음':value;
   $('pressure-line-value').textContent=line;
   const st=$('pressure-state');
   st.textContent=link.enabled&&!linked?'보드 연결을 기다리는 중':judged==null?'센서 값 기다리는 중':judged?'사람 있음':counting?`확인 중 ${Math.min(3,Math.floor(countMs/1000)+1)}`:'비었음';
   st.dataset.kind=judged==null?'none':judged?'on':counting?'count':'off';
-  $('pf-lying').style.opacity=judged===true?1:counting?.35:0;
-  $('pf-standing').style.opacity=judged===false&&!counting?1:0;
   const al=$('pressure-alarm');
   al.textContent=ringing?(leave?'알람 울리는 중 · 침대에서 나와야 꺼져요':'알람 울리는 중'):now<released?'알람 해제':'';
   al.dataset.kind=ringing?'ring':now<released?'done':'';
