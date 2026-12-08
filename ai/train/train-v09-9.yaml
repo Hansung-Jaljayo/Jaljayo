@@ -1,0 +1,28 @@
+# 9차용 설정(11/03): 학습 16064(8차 묶음을 v0.9로 옮기고 정답 고침 + 9차 보강 896 + off·skip 경계 보강 40 - 40, 64x251), 개발 790(검수 확정, 의도 79종마다 10개).
+# 규격 v0.9(skip·disable 통합 79종, ai/spec/v09). 평가 790은 ai/data/datasets/v0.9-round9-1103 manifest에 지문만 있고 학습·저장본 고르기에 쓰지 않음.
+# 시작 모델: 8차와 같은 Llama-3.2-1B Instruct판 + 이름표 7개 + octopusv2 대화 틀. 8차 모델에서 이어 하지 않음.
+# 서버에 올릴 때 ai/train/templates/도 함께 올림(prepare_model.py가 씀).
+# 단일 GPU: 16064/8 = 2008묶음, 8묶음/걸음 = 반복당 251걸음, 8반복 = 2008. 시작 로그로 확인.
+# 길이 제한 2048(학습 최대 918·개발 919토큰, 함수 설명 compact-79-2026-11-03-skip). 잘린 문장이 하나라도 있으면 시작 전에 멈춤(require_no_cut).
+# 멈췄다 이어 가기(--pause_after_epoch·--resume)의 걸음 계산 버그는 고치지 않았으므로 한 번에 돌림.
+# 서버에는 학습 코드, ai/spec(v09 포함), 이 데이터 폴더의 train_text.jsonl·dev_text.jsonl·manifest.json만 전달.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9-1103
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2008
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: skip-merged-79-2026-11-03

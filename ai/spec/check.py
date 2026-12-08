@@ -12,20 +12,20 @@ def norm(q):
 def is_date(v):
     if v in ('today', 'tomorrow') or v in DAYNAMES: return True
     if v.startswith('next_') and v[5:] in DAYNAMES: return True
-    if re.fullmatch(r'\+\d{1,3}', v): return 2 <= int(v[1:]) <= 365
-    if re.fullmatch(r'D\d{1,2}', v): return 1 <= int(v[1:]) <= 31
-    m = re.fullmatch(r'(\d\d)-(\d\d)', v)
-    # 실제 달력 날짜인지(2월은 29일까지 허용). 해마다 달라지는 최종 확인은 앱이 한다
-    return bool(m) and 1 <= int(m[1]) <= 12 and 1 <= int(m[2]) <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][int(m[1]) - 1]
+    return v == '+2'
+
 def check_value(kind, v, kv):
     if isinstance(kind, list): return v in kind
     if kind == 'time': return v in ('none', '24:00') or (re.fullmatch(r'\d\d:\d\d', v) is not None and int(v[:2]) < 24 and int(v[3:]) < 60)
-    if kind == 'angle': return v in ('none', 'max') or (v.isdigit() and 0 <= int(v) <= 90)
+    if kind == 'angle': return v in ('none', 'max', 'small') or (v.isdigit() and 0 <= int(v) <= 90)
     if kind == 'target': return v in ('none', 'all') or check_value('time', v, kv)
     if kind == 'period': return v == 'none' or (v.isdigit() and 1 <= int(v) <= 60)
-    if kind == 'minutes': return v == 'none' or (v.isdigit() and 1 <= int(v) <= 60)
     if kind == 'date': return v == 'none' or is_date(v)
-    if kind == 'days': return v in ('none', 'daily', 'weekdays', 'weekend') or set(v.split('+')) <= DAYNAMES
+    if kind == 'days':
+        # 요일 묶음은 겹치지 않게, 월요일부터 일요일 순서로 쓴다(mon+wed. wed+mon, mon+mon은 틀림)
+        if v in ('none', 'daily', 'weekdays', 'weekend'): return True
+        ds = v.split('+'); order = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+        return set(ds) <= DAYNAMES and len(set(ds)) == len(ds) and ds == sorted(ds, key=order.index)
     if kind == 'answer':
         allowed = ANSWER_VALUES.get(kv.get('type'))
         if isinstance(allowed, list): return v in allowed
@@ -68,6 +68,9 @@ def parse(out):
     # 예약 변경에서 날짜는 새 시각(absolute)의 새 날짜로만 쓴다. 앞당기기·늦추기에서 기존 예약을 가리키는 날짜는 버린다
     if cmd == 'change_reserve' and tt in ('earlier', 'later', 'none') and kv.get('date', 'none') != 'none': return '예약 변경에서 date는 absolute일 때만 씀'
     if kv.get('until', 'none') != 'none' and kv.get('period', 'none') != 'none': return 'until과 period를 함께 씀'
+    # 알람 바꾸기: 날짜를 말하면 그 회차 하나만이라 scope=once(2026-10-17)
+    if cmd in ('change_time', 'change_type') and kv.get('date', 'none') != 'none' and kv.get('scope') != 'once': return '날짜가 있으면 scope는 once'
+    if kv.get('amount') == 'small' and kv.get('amount_type') != 'delta': return '조금은 delta'
     if kv.get('amount') in ('0', 'max') and kv.get('amount_type') != 'target': return '0도와 max는 목표 각도(target)일 때만 쓸 수 있음'
     return None
 def run(path):

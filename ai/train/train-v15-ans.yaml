@@ -1,0 +1,23 @@
+# 15차(11/10): 14차와 같은 설정, 데이터 v0.9-round15-1110(14차 오답 보강), 규격 decisions-82-2026-11-10. 학습 40,985줄(11/10 전체 검수: 정답 347줄 고침, 채우기 532줄), 개발 924.
+# 걸음 수: manifest steps_8_epochs 5,128(바퀴당 641). --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round15-1110
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 5128
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-82-2026-11-10
+loss_target: answer

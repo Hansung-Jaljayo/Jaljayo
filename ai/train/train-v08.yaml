@@ -1,0 +1,26 @@
+# 5차용 설정(10/25 consent-unified 규격): 학습 13521, 개발 700(의도 70종마다 10개).
+# 기본 모델에서 새로 시작(4차 모델에서 이어 하지 않음).
+# 단일 GPU: ceil(13521/16)=846묶음, 4묶음/걸음 = 반복당 212걸음(transformers 4.47.1은 반복 끝 남은 묶음 2개도 한 걸음으로 침), 8반복 = 1696. 시작 로그로 확인.
+# 길이 제한 2048(마음AI 특강 값. 함수 설명 축약 뒤 학습 최대 1173·개발 1164토큰). 잘린 문장이 하나라도 있으면 시작 전에 멈춤(require_no_cut).
+# 멈췄다 이어 가기(--pause_after_epoch·--resume)의 걸음 계산 버그는 고치지 않았으므로 한 번에 돌림.
+# 서버에는 학습 코드, ai/spec(v08 포함), 이 데이터 폴더의 train_text.jsonl·dev_text.jsonl·manifest.json만 전달.
+model: ai/train/models/base
+dataset: ai/data/datasets/v0.8-1025
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 1696
+per_device_train_batch_size: 16
+gradient_accumulation_steps: 4
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.8
+schema_revision: consent-unified-2026-10-25

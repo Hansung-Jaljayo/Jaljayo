@@ -1,0 +1,23 @@
+# 9r(11/08): 9q-ans와 데이터(v0.9-round9r-1108, 16,741줄)와 걸음 수만 다르다.
+# 걸음 수: 16,741 / 8 = 2,093묶음, 바퀴당 262걸음(남은 묶음으로 한 걸음 더), 8바퀴 2,096.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9r-1108
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2096
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

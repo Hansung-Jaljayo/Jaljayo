@@ -1,0 +1,41 @@
+# 24차: 23차와 같은 설정(손실은 정답 줄만, seed 777), 데이터 v0.9-round24. 예약 합침(11-64) 등 24차 규칙.
+# 23차 설정 메모:
+# 걸음 수: 102,414줄, 한 걸음 64줄(32 × 2), 에폭당 1601, 8에폭 12808(package_round24.py가 씀). --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round24
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 12808
+# 11/15: A40(44GB)에서 32 × 2는 54걸음째, RTX 5090(32GB)에서 16 × 4는 3걸음째 메모리 부족([앞 대답]으로 가장 긴 줄 162→204토큰).
+#   A100 80GB에서 21차와 같은 32 × 2로 돌린다(예상 최대 약 47GB).
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-93-2026-11-24
+loss_target: answer
+# 11/14 최종 검수 8절: 이어 말하기(B3·B4) 개발 묶음을 매 에폭 따로 채점하고 best 기준을 학습 전에 고정한다.
+# dev_extra: 묶음의 dev_prev_text.jsonl(원본 round21/dev21_prev.jsonl 189문항, 앞 대답 있음 106). 없으면 train.py가 시작 전에 멈춘다.
+# best_rule guard_prev: 기존 개발(dev21_epoch 1,043) 정답 비율이 best_guard_dev 이상인 에폭 중 dev_prev 정답 비율이 가장 높은 에폭(같으면 기존 개발이 높은 쪽).
+#   문턱을 넘는 에폭이 없으면 기존 개발 점수로 고른다(20차와 같은 방식).
+# best_guard_dev 0.9632 = 20차 best(7에폭) 개발 0.9732 - 0.0100. 20차 점수는 정답 4개(DG-23-02, DG-24-02, DG-24-04, DM-24-04)를 고치기 전 판이라
+#   새 판으로 다시 매기면 최대 0.0038 달라질 수 있다(4/1043). 문턱은 그래도 0.9632로 고정한다.
+# 가중합을 쓰지 않은 이유: dev_prev는 189문항이라 1문항이 0.53%p(기존 개발은 0.10%p). 더하면 작은 묶음의 흔들림이 기존 개발 하락을 가린다.
+#   기존 개발을 문턱으로 지키고 그 안에서만 이어 말하기를 보는 쪽이 "기존 능력 유지 + 이어 말하기 반영"을 그대로 적은 기준이다.
+dev_extra: dev_prev
+best_rule: guard_prev
+best_guard_dev: 0.9632
+# 11/15 결정: 8에폭 모델을 모두 남기고(epoch_<n>/, 각 약 3GB) 끝난 뒤 점수를 보고 고른다. best는 참고용.
+# 이어 하기 저장본(14GB)은 디스크 때문에 남기지 않는다(resume 불가).
+keep_epochs: true
+resume_checkpoints: false

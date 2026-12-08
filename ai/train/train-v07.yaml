@@ -1,0 +1,22 @@
+# 4차용 설정(10/21 저장 자세 복원·목표 이동 취소 반영): 학습 10865, 개발 1100.
+# 단일 GPU: ceil(10865/16)=680묶음, 4묶음/걸음 = 170걸음/반복, 8반복 = 1360. 시작 로그로 확인.
+# 함수 설명 유지. 서버에는 train_text.jsonl, dev_text.jsonl, manifest.json만 전달.
+model: ai/train/models/base
+dataset: ai/data/datasets/v0.7-posture-reset-all-1021
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 1360
+per_device_train_batch_size: 16
+gradient_accumulation_steps: 4
+precision: fp16
+max_seq_len: 2048
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.7
+schema_revision: posture-reset-all-2026-10-21

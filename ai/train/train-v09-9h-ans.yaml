@@ -1,0 +1,28 @@
+# 9h(11/05): 9g-ans(train-v09-9g-ans.yaml)와 시작 모델·학습률·바퀴 수·묶음 크기·seed·길이 제한·손실 대상(정답 줄만)이 같고, 데이터와 걸음 수만 다르다.
+# 데이터 v0.9-round9h-1105: 9g(16,064)에 개발 오답 조건표(CONDITIONS.md 3판) 232문장 중 신규 225개를 넣고 같은 갈래 반복 문장 161개를 뺀 16,128(64x252).
+#   총수 16,064 고정은 결정(11/05)으로 풀었다(write-232/build-9h). 학습 지문 1a70179d, train_text f4e32da7, dev_text 28803539(9g와 같은 개발 800).
+# 걸음 수: 16,128 / 8(묶음) = 2,016묶음, 8묶음/걸음 = 바퀴당 252걸음, 8바퀴 = 2,016(9g-ans는 2,008).
+# 데이터 내용·문장 수·걸음 수가 함께 바뀌므로 9g-ans와의 비교는 데이터만 바꾼 완전한 통제 실험이 아니다.
+# 개발 오답을 보고 조건을 정했으므로 개발 점수 향상은 독립 평가 성능이 아니다. 판정은 CONDITIONS.md 4절 네 가지(조건별 개선, 회귀, 세 기준 점수, 형식 오류).
+# 서버에는 학습 코드, ai/spec(v09 포함), ai/train/templates/, 이 데이터 폴더의 train_text.jsonl·dev_text.jsonl·manifest.json만 전달.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9h-1105
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2016
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

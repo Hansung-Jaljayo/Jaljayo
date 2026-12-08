@@ -1,0 +1,23 @@
+# 16차(11/11): 15차와 같은 설정(손실은 정답 줄만, 함수 설명 제외), 데이터 v0.9-round16-1111. 학습 42,286줄(15차 + 채우기 1,301줄 + 정답 2줄 고침), 개발 924.
+# 걸음 수: manifest steps_8_epochs 5,288. --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round16-1111
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 5288
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-82-2026-11-10
+loss_target: answer

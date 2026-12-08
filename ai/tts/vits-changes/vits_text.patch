@@ -1,0 +1,113 @@
+diff --git a/text/__init__.py b/text/__init__.py
+index 4ac41f9..9e9023c 100644
+--- a/text/__init__.py
++++ b/text/__init__.py
+@@ -1,54 +1,25 @@
+-""" from https://github.com/keithito/tacotron """
+-from text import cleaners
+-from text.symbols import symbols
+-
+-
+-# Mappings from symbol to numeric ID and vice versa:
+-_symbol_to_id = {s: i for i, s in enumerate(symbols)}
+-_id_to_symbol = {i: s for i, s in enumerate(symbols)}
+-
+-
+-def text_to_sequence(text, cleaner_names):
+-  '''Converts a string of text to a sequence of IDs corresponding to the symbols in the text.
+-    Args:
+-      text: string to convert to a sequence
+-      cleaner_names: names of the cleaner functions to run the text through
+-    Returns:
+-      List of integers corresponding to the symbols in the text
+-  '''
+-  sequence = []
+-
+-  clean_text = _clean_text(text, cleaner_names)
+-  for symbol in clean_text:
+-    symbol_id = _symbol_to_id[symbol]
+-    sequence += [symbol_id]
+-  return sequence
+-
+-
+-def cleaned_text_to_sequence(cleaned_text):
+-  '''Converts a string of text to a sequence of IDs corresponding to the symbols in the text.
+-    Args:
+-      text: string to convert to a sequence
+-    Returns:
+-      List of integers corresponding to the symbols in the text
+-  '''
+-  sequence = [_symbol_to_id[symbol] for symbol in cleaned_text]
+-  return sequence
+-
+-
+-def sequence_to_text(sequence):
+-  '''Converts a sequence of IDs back to a string'''
+-  result = ''
+-  for symbol_id in sequence:
+-    s = _id_to_symbol[symbol_id]
+-    result += s
+-  return result
+-
+-
+-def _clean_text(text, cleaner_names):
+-  for name in cleaner_names:
+-    cleaner = getattr(cleaners, name)
+-    if not cleaner:
+-      raise Exception('Unknown cleaner: %s' % name)
+-    text = cleaner(text)
+-  return text
++import re
++from text.symbols import symbols, CHO, JUNG, JONG
++_id = {s: i for i, s in enumerate(symbols)}
++
++def to_jamo(t):
++    t = re.sub(r'\s+', ' ', t.strip())
++    out = []
++    for ch in t:
++        o = ord(ch)
++        if 0xAC00 <= o <= 0xD7A3:
++            s = o - 0xAC00
++            out.append(CHO[s // 588]); out.append(JUNG[(s % 588) // 28])
++            if s % 28: out.append(JONG[s % 28 - 1])
++        elif ch in _id:
++            out.append(ch)
++    return ''.join(out)
++
++def cleaned_text_to_sequence(t):
++    return [_id[c] for c in to_jamo(t)]
++
++def text_to_sequence(t, cleaner_names=None):
++    return cleaned_text_to_sequence(t)
++
++def sequence_to_text(seq):
++    return ''.join(symbols[i] for i in seq)
+diff --git a/text/symbols.py b/text/symbols.py
+index 869a53e..3c7f650 100644
+--- a/text/symbols.py
++++ b/text/symbols.py
+@@ -1,16 +1,8 @@
+-""" from https://github.com/keithito/tacotron """
+-
+-'''
+-Defines the set of symbols used in text input to the model.
+-'''
+-_pad        = '_'
+-_punctuation = ';:,.!?¡¿—…"«»“” '
+-_letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+-_letters_ipa = "ɑɐɒæɓʙβɔɕçɗɖðʤəɘɚɛɜɝɞɟʄɡɠɢʛɦɧħɥʜɨɪʝɭɬɫɮʟɱɯɰŋɳɲɴøɵɸθœɶʘɹɺɾɻʀʁɽʂʃʈʧʉʊʋⱱʌɣɤʍχʎʏʑʐʒʔʡʕʢǀǁǂǃˈˌːˑʼʴʰʱʲʷˠˤ˞↓↑→↗↘'̩'ᵻ"
+-
+-
+-# Export all symbols:
+-symbols = [_pad] + list(_punctuation) + list(_letters) + list(_letters_ipa)
+-
+-# Special symbol ids
+-SPACE_ID = symbols.index(" ")
++# 잘자요 보드 목소리: 한글을 자모(초성 19·중성 21·종성 27)로 나눠 번호로 넣는다. 보드 앱 Kotlin도 이 순서를 그대로 쓴다(tokens.txt)
++_pad = '_'
++_punct = ' ,.?!'
++CHO = [chr(0x1100 + i) for i in range(19)]
++JUNG = [chr(0x1161 + i) for i in range(21)]
++JONG = [chr(0x11A8 + i) for i in range(27)]
++symbols = [_pad] + list(_punct) + CHO + JUNG + JONG
++SPACE_ID = symbols.index(' ')

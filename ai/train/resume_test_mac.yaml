@@ -1,0 +1,20 @@
+# 이어 하기 시험의 맥 버전: 맥 GPU(MPS)는 sdpa 기울기가 틀리고 fp16을 못 써서 CPU, eager, 32비트로 돌립니다
+# 그 밖의 값은 resume_test.yaml과 같습니다(한 반복 2걸음)
+model: ai/train/models/resume-test-tiny   # 이 시험 전용 폴더(시험이 만들고 지움)
+learning_rate: 1.0e-3
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 2
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 2
+precision: none
+max_seq_len: 2048
+seed: 777
+gradient_checkpointing: true
+attn_implementation: eager
+logging_steps: 1
+eval_batch_size: 8
+save_dtype: bfloat16
+limit_train: 16
+limit_dev: 8
+use_cpu: true
