@@ -8,7 +8,7 @@ import type { Alarm } from '@/features/alarm/alarm'
 import { getPoseStore, PRESET_KEYS, setDefault } from '@/features/pose/poseStore'
 import { type Resv, setResvState } from '@/features/resv/resv'
 
-import { setBedInfo } from './bed'
+import { getBedInfo, setBedInfo, wardDefault } from './bed'
 
 export type BoardReply = Record<string, unknown>
 export type BoardAngles = { head: number; leg: number; moving: boolean }
@@ -20,6 +20,11 @@ type AppState = {
   alarms: Alarm[]
   resv: Resv | null
   presets: Record<string, { head: number; leg: number } | null>
+  // 11/26: 보드가 알려 주는 이 폰의 침대(병원용인지, 부르는 이름). 앱을 켜거나 다시 붙으면 화면 이름을 이걸로 맞춘다
+  ward?: boolean
+  bedName?: string
+  alarmAllowed?: boolean
+  night?: { on: boolean; from: number; to: number }
 }
 
 const urlFile = () => new File(Paths.document, 'board-url.txt')
@@ -52,6 +57,60 @@ function askLocalNetwork(): Promise<void> {
 // 화면에 보여 줄 마지막 연결 문제. 붙어 있으면 빈 글
 export const boardProblem = () => (open || !url ? '' : `${url.replace(/^ws:\/\//, '')} · ${lastError || '응답 없음'}`)
 let retry: ReturnType<typeof setTimeout> | null = null
+// 11/24: 공유기를 다시 켜면 보드 주소가 바뀐다(예: 192.168.1.3 → 192.168.1.2). 저장한 주소로 두 번 넘게 못 붙으면
+// 같은 대역(앞 세 자리가 같은 주소 1~254)을 훑어 잘자요 보드(8765 창구에서 app-state를 보내는 곳)를 찾고, 찾으면 그 주소를 저장한다
+let fails = 0
+let scanning = false
+let lastScan = 0
+const SCAN_GAP_MS = 30000
+const PROBE_MS = 1500
+function probe(host: string): Promise<boolean> {
+  return new Promise((done) => {
+    let finished = false
+    const s = new WebSocket(`ws://${host}:8765`)
+    const end = (ok: boolean) => {
+      if (finished) return
+      finished = true
+      clearTimeout(t)
+      try { s.close() } catch {}
+      done(ok)
+    }
+    const t = setTimeout(() => end(false), PROBE_MS)
+    s.onopen = () => s.send(JSON.stringify({ type: 'hello', role: 'phone', bed: regId || DEMO_BED }))
+    s.onmessage = (e) => {
+      try {
+        if (JSON.parse(String(e.data)).type === 'app-state') end(true)
+      } catch {}
+    }
+    s.onerror = () => end(false)
+    s.onclose = () => end(false)
+  })
+}
+async function scanForBoard() {
+  const m = url.match(/^ws:\/\/(\d+\.\d+\.\d+)\.(\d+)(?::(\d+))?/)
+  if (!m || scanning || Date.now() - lastScan < SCAN_GAP_MS) return
+  scanning = true
+  lastScan = Date.now()
+  const [, base, me] = m
+  const hosts = Array.from({ length: 254 }, (_, i) => i + 1).filter((n) => String(n) !== me).map((n) => `${base}.${n}`)
+  try {
+    for (let i = 0; i < hosts.length; i += 32) {
+      const part = hosts.slice(i, i + 32)
+      const ok = await Promise.all(part.map(probe))
+      const hit = part[ok.indexOf(true)]
+      if (hit && !open) {
+        lastError = `보드 주소가 바뀌어 ${hit}에서 찾음`
+        scanning = false
+        setBoardUrl(`${hit}:8765`)
+        return
+      }
+      if (open) break
+    }
+    if (!open) lastError = `같은 대역(${base}.x)에서 보드를 찾지 못함`
+  } finally {
+    scanning = false
+  }
+}
 let open = false
 let started = false
 let onReply: (id: number, reply: BoardReply) => void = () => {}
@@ -101,6 +160,15 @@ export function useBoardStatus() {
 
 function apply(s: AppState) {
   setBedInfo({ connected: true, loading: false, clockOk: s.clockOk, ringingId: s.ringingId })
+  // 11/26: 보드의 병원 목록을 새로 만들면 앱은 "잘자요"(가정용)로 남아 QR을 다시 찍어야 이름이 바뀌었다. 보드가 알려 주는 대로 바로 맞춘다
+  if (typeof s.ward === 'boolean') {
+    const cur = getBedInfo().ward
+    if (s.ward && s.bedName) {
+      const next = { ...(cur ?? wardDefault(s.bedName)), name: s.bedName, ...(typeof s.alarmAllowed === 'boolean' ? { alarmAllowed: s.alarmAllowed } : {}), ...(s.night ? { night: s.night } : {}) }
+      if (JSON.stringify(next) !== JSON.stringify(cur)) setBedInfo({ ward: next })
+    }
+    else if (!s.ward && cur) setBedInfo({ ward: null })
+  }
   const a = JSON.stringify(s.alarms)
   if (a !== lastAlarms) {
     lastAlarms = a
@@ -133,6 +201,7 @@ function connect() {
   me.onopen = () => {
     if (ws !== me) return
     open = true
+    fails = 0
     lastError = ''
     // 등록한 침대가 있으면 그 고유 번호로, 등록 전이면 시연용 이름으로 붙는다(hospital-beds.md QR로 보드 찾기)
     me.send(JSON.stringify({ type: 'hello', role: 'phone', bed: regId || DEMO_BED }))
@@ -161,6 +230,8 @@ function connect() {
     open = false
     setBedInfo({ connected: false })
     emitStatus()
+    fails += 1
+    if (fails >= 2) void scanForBoard()
     retry = setTimeout(connect, 2000)
   }
 }
@@ -170,6 +241,7 @@ export function setBoardUrl(text: string) {
   const t = text.trim()
   const next = !t ? '' : t.startsWith('ws') ? t : `ws://${t}${t.includes(':') ? '' : ':8765'}`
   if (next === url) return
+  fails = 0
   if (retry) clearTimeout(retry)
   const old = ws
   ws = null

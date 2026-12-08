@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 
@@ -30,8 +30,19 @@ export function NamePick({ renaming, preset = '', onDone, onCancel }: Props) {
   // 침대가 거절한 이유(예: 같은 병실에서 이미 쓰는 이름이에요)
   const [refused, setRefused] = useState('')
   const r = useBedRequest()
+  // 11/26: 열 때마다 보드에 지금 쓸 수 없는 이름(같은 병실 다른 침대 이름)을 물어 처음부터 비활성으로 둔다.
+  // 앱을 다시 켜면 등록 때 받은 목록이 없어 "사용 중"이 안 보였고, 눌러야 거절됐다
+  const ask = useBedRequest()
+  const [boardUsed, setBoardUsed] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!bed.connected) return
+    ask.send({ type: 'names-used', body: null }, (reply) => {
+      if (Array.isArray(reply.used)) setBoardUsed(reply.used.filter((n: unknown): n is string => typeof n === 'string'))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bed.connected])
   // 이 침대가 쓰던 이름은 다시 고를 수 있게 뺀다
-  const used = (hosp.mine?.used ?? []).filter((n) => n !== current)
+  const used = Array.from(new Set([...(hosp.mine?.used ?? []), ...(boardUsed ?? [])])).filter((n) => n !== current)
   const blocked = !bed.connected || bed.loading
   const pending = r.waiting
   const waiting = r.waiting && !r.timedOut
@@ -45,6 +56,13 @@ export function NamePick({ renaming, preset = '', onDone, onCancel }: Props) {
     setRefused('')
     r.send({ type: 'name-save', body: { name: selected } }, (reply) => {
       // 그사이 같은 병실의 다른 침대가 먼저 이 이름을 썼으면 침대가 거절한다. 그 이름은 사용 중으로 막는다
+      // 11/25: 그사이 보드가 가정용으로 바뀌었으면 이름이 필요 없다. 병원 정보를 지우고 등록을 끝낸다(이름 고르기에 갇히지 않게)
+      if (reply.ok === false && reply.ward === false) {
+        setBedInfo({ ward: null })
+        setHospital({ mine: null })
+        onDone()
+        return
+      }
       if (reply.ok === false) {
         setPick('')
         setRefused(reasonOf(reply, '이 이름으로 정하지 못했어요. 다른 이름을 골라 주세요.'))
@@ -81,8 +99,8 @@ export function NamePick({ renaming, preset = '', onDone, onCancel }: Props) {
         onPress: save,
         disabled: blocked || waiting || !pick || (!pending && renaming && pick === current),
       }}
-      // 시안: 취소는 이름을 바꿀 때나 저장을 기다릴 때만 보인다(처음 등록할 때는 이름을 꼭 정한다)
-      secondary={renaming || pending ? {
+      // 11/25: 처음 등록할 때도 취소를 보인다(이름 고르기에서 나갈 길이 없었다). 등록 중 취소는 처음 화면으로 돌아간다
+      secondary={{
         label: '취소',
         onPress: () => {
           if (waiting) return
@@ -90,7 +108,7 @@ export function NamePick({ renaming, preset = '', onDone, onCancel }: Props) {
           onCancel()
         },
         disabled: waiting,
-      } : undefined}
+      }}
     >
       <FruitGrid label="부르는 이름" value={pick} used={used} disabled={pending} onPick={setPick} />
       {(blocked || r.timedOut || !!refused) && (

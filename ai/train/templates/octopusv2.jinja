@@ -1,0 +1,8 @@
+{#- Octopus-v2(Nexa AI) 프롬프트 형식을 따른 대화 틀. 지시 문장은 마음AI 특강 판(choose)을 그대로 씀. 이 줄은 결과 글에 나오지 않음 -#}
+{%- for message in messages %}
+{%- if message.role == 'user' %}
+{{ bos_token }}{{ 'Below is the query from the users, please choose the correct function and generate the parameters to call the function. Query: ' }}{{ message.content }}{{ ' Response:' }}
+{%- elif message.role == 'assistant' %}
+{{ message.content }}
+{%- endif %}
+{%- endfor %}

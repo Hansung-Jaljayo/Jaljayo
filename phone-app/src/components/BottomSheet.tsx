@@ -33,6 +33,8 @@ type Props = {
   toEnd?: boolean
   // 시트 머리(제목·닫기). 손잡이와 같은 칸에 두어, 이 근처 어디를 잡고 끌어도 시트 전체가 내려간다(안쪽 내용은 따로 움직이지 않는다)
   header?: React.ReactNode
+  // 11/26 "시트 아래 버튼 잘림": 내용이 길어 스크롤되면 맨 아래 버튼이 화면 아래에 잘렸다. 버튼은 여기에 두면 스크롤 밖 아래에 늘 보인다
+  footer?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -41,7 +43,7 @@ const closeEase = Easing.bezier(...motion.sheetClose.bezier)
 
 // 아래에서 올라오는 창. 어두운 바탕을 누르거나, 손잡이를 80 넘게 끌어내리거나, 뒤로 가기를 누르면 닫힌다.
 // 시안처럼 어두운 바탕(0.4초)과 시트(열기 0.5초·닫기 0.35초)는 따로 움직이고, 시트는 자기 높이의 105%만큼 아래에서 올라온다
-export function BottomSheet({ open, onClose, tall, topGap, toEnd, header, children }: Props) {
+export function BottomSheet({ open, onClose, tall, topGap, toEnd, header, footer, children }: Props) {
   const insets = useSafeAreaInsets()
   const { height: screenH } = useWindowDimensions()
   // 닫히는 움직임이 끝날 때까지는 그려 둔다
@@ -160,11 +162,13 @@ export function BottomSheet({ open, onClose, tall, topGap, toEnd, header, childr
           {/* 끝까지 당기면 내용이 짧아도 튕긴다(갤럭시도 아이폰처럼) */}
           <PullScroll
             ref={scroll}
-            contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}
+            style={footer ? styles.scrollShrink : undefined}
+            contentContainerStyle={[styles.content, { paddingBottom: footer ? 8 : 24 + insets.bottom }]}
             showsVerticalScrollIndicator={false}
           >
             {children}
           </PullScroll>
+          {footer ? <View style={[styles.footer, { paddingBottom: 16 + insets.bottom }]}>{footer}</View> : null}
         </Animated.View>
       </View>
     </Portal>
@@ -188,4 +192,6 @@ const styles = StyleSheet.create({
   grabBar: { width: 44, height: 5, borderRadius: radius[3], backgroundColor: color.grab },
   header: { paddingTop: 16, paddingHorizontal: 18 },
   content: { paddingTop: 16, paddingHorizontal: 18, gap: 16 },
+  scrollShrink: { flexShrink: 1 },
+  footer: { paddingTop: 12, paddingHorizontal: 18, gap: 12, backgroundColor: color.card },
 })

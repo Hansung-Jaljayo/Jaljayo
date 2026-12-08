@@ -1,0 +1,23 @@
+# 12차(11/09): 11차와 같은 설정, 데이터만 v0.9-round12-1109(자정 24:00, 아침·새벽 알람, 저장값 되돌리기 to, 직전 값 200·새벽 328줄). 32,281줄 4,040걸음.
+# 걸음 수: 32,281 / 32 = 1,009묶음, 2묶음씩 바퀴당 505걸음, 8바퀴 4,040. 32개씩 2번, gradient checkpointing 끔(11차와 같음).
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round12-1109
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 4040
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-09
+loss_target: answer

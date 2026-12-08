@@ -17,7 +17,8 @@ data class Angles(val head: Double, val leg: Double) {
 enum class Part(val code: String, val ko: String) { HEAD("head", "머리"), LEG("leg", "다리") }
 
 enum class Purpose(val code: String, val ko: String) {
-    READ("read", "독서"), TV("tv", "TV"), REST("rest", "휴식"), SLEEP("sleep", "잠"), FLAT("flat", "평평하게");
+    READ("read", "독서"), TV("tv", "티비"),   // 11/23: 보드가 말할 때 TV는 "티비"(규칙표 11-62)
+    REST("rest", "휴식"), SLEEP("sleep", "잠"), FLAT("flat", "평평하게");
     companion object { fun of(c: String) = entries.firstOrNull { it.code == c } }
 }
 
@@ -60,6 +61,7 @@ data class BedState(
     val lastAlarmUntil: Long = 0L,            // 이 시각(ms)까지만 "이 알람"·대상 없는 말의 대상으로 씀(알람 얘기를 끝낸 뒤 10초)
     val lastCalled: Purpose? = null,          // 마지막으로 불러온 저장 자세(원래대로 = saved)
     val lastMoveWasTarget: Boolean = false,   // 바로 앞 이동이 목표 이동(각도 지정·자세 부르기)인지
+    val resumeGoal: Angles? = null,           // 11/26: "멈춰"로 멈추기 전에 가던 목표. 바로 다음 말이 "다시·마저 내려"면 여기까지 이어 감
     val timeValid: Boolean = true,            // 시각을 PC·폰에서 받았는지(보드 시계는 틀릴 수 있음)
     val pending: Pending? = null,
     val after: String = "",      // 다 움직이면 할 말
@@ -75,6 +77,9 @@ data class BedState(
     val replyAlarms: List<Int> = emptyList(), // 11/14 22차 준비: 보드가 직전 대답([앞 대답])에서 말한 알람(id). 모델이 그 알람을 가리키며 날짜·오전오후를 비우면 여기서 채운다
     val replyAt: Long = 0L,                   // 위 대답을 한 때(ms). PrevReply처럼 2분이 지나면 쓰지 않는다
     val call: String? = null,                 // 11/19: 병원 침대 목록에서 이 침대를 부르는 이름(환자가 고른 과일). 없으면 name. 보드 앱이 채우고 저장하지 않는다
+    // 11/23(11-60·11-63): 침대에 누르는 버튼이 있는지. 계속 울리는 알람(continuous, 버튼으로만 끔)은 버튼 있는 침대에서만 맞출 수 있다.
+    // 침대 정보가 아직 코드에 없어 기본값은 false. 설정 파일(Store)에 남는다
+    val hasButton: Boolean = false,
     val ward: Boolean = false,                // 11/14: 병원용이면 "잘자요" 대신 "<과일 이름> 침대"로 부른다(name이 과일 이름)             // 11/14: 압력 센서 소식이 오고 있는지(보드 앱이 채움). 없으면 침대 이탈 알람을 맞출 때 알린다
 ) {
     val moving get() = !angles.same(target)
@@ -135,7 +140,11 @@ object Rules {
 class Brain(private val clock: () -> Long) {
 
     // 11/18 결정: 각도는 5도 단위로만 움직인다. 침대에서 1~2도 차이는 느끼기 어렵고, 받아쓰기가 헷갈리는 "삼십이로/삼십으로" 같은 말이 같은 각도가 된다
-    fun snap5(v: Double) = Math.round(v / 5.0) * 5.0
+    // 11/26: 5도 제한을 풀었다(삼십칠 같은 각도도 잘 알아들음). 이름은 그대로 두고 1도 단위로 반올림만 한다
+    fun snap5(v: Double) = Math.round(v).toDouble()
+    // 11/26: 5도 단위가 아닌 각도를 말하면 가장 가까운 5도로 움직이고, 왜 그 각도인지 대답 앞에 붙인다(오류로 헷갈리지 않게)
+    @Suppress("UNUSED_PARAMETER") private fun off5(v: Double) = false   // 11/26: 5도 제한을 풀어 "5도 단위로만" 안내는 붙지 않는다
+    private val FIVE = "5도 단위로만 움직여서 "
     fun clamp(v: Double, p: Part) = snap5(v).coerceIn(0.0, Rules.LIMIT[p])
 
     /** 이번 턴에 말할 문장이 새로 묻기 시작했거나 다시 물은 질문이면 그 문장을 그대로 상태에 적어 둔다.
@@ -186,13 +195,32 @@ class Brain(private val clock: () -> Long) {
         val w = unstutter(heard).replace(Regex("[\\s,.?!~]"), "").removePrefix("야")
         val m = ALL_UPDOWN.matchEntire(w) ?: return null
         val up = m.groups["v"]!!.value in UP_VERBS
-        val part = if (m.groups["p"] != null) "both" else prev?.let {
-            val h = "머리" in it; val l = "다리" in it
-            if (h && !l) "head" else if (l && !h) "leg" else null
-        } ?: "both"
+        // 11/25: "전부·다 올려/내려"는 앞 대화와 상관없이 늘 머리와 다리 둘 다(앞 대답이 한 부위 일이면 그 부위만 하던 11-41을 바꿈).
+        // 직전 부위를 이어받는 것은 "더 올려·좀만 올려"처럼 얼마나 더 할지 말할 때뿐이다(모델 몫)
+        val part = "both"
         val out = "<maum_0>(command=adjust, part=$part, direction=none, amount=${if (up) "max" else "0"}, amount_type=target, confirm=no)<maum_end>"
         val t = rerun(s, heard, out)
         return t.copy(note = listOf(t.note, "\"다 ${if (up) "올려" else "내려"}\"류라 모델을 거치지 않고 ${if (part == "both") "머리와 다리" else if (part == "head") "머리" else "다리"}를 ${if (up) "끝까지" else "0도로"} 맞췄어요.").filter { it.isNotEmpty() }.joinToString(" "))
+    }
+
+    /** 11/26: "다 내려" → "멈춰" 바로 다음에 같은 방향으로 "다시·마저·계속·이어서·끝까지 내려"면 10도가 아니라 멈추기 전 목표까지 이어 간다.
+     *  숫자를 말했거나, 멈춘 뒤 다른 말을 했거나(resumeGoal 지워짐), 그 방향으로 가던 부위가 없으면 null(지금처럼 모델 몫). 모델을 거치지 않는다 */
+    fun resume(s: BedState, heard: String): Turn? {
+        val g = s.resumeGoal ?: return null
+        if (s.ringing != null) return null
+        val w = unstutter(heard).replace(Regex("[\\s,.?!~]"), "").removePrefix("야")
+        val m = RESUME.matchEntire(w) ?: return null
+        val up = m.groups["v"]!!.value in UP_VERBS
+        val said = m.groups["p"]?.value
+        val parts = Part.entries.filter { p ->
+            (said == null || said.contains(p.ko)) && (if (up) g[p] > s.target[p] + 0.5 else g[p] < s.target[p] - 0.5)
+        }
+        if (parts.isEmpty()) return null
+        val t = Angles(if (Part.HEAD in parts) g.head else s.target.head, if (Part.LEG in parts) g.leg else s.target.leg)
+        val who = if (parts.size == 2) "머리와 다리를" else "${parts[0].ko}를"
+        val r = moveTo(s, t, s.purpose, "$who 마저 ${if (up) "올렸어요" else "내렸어요"}")
+        return r.copy(state = r.state.copy(lastPart = if (parts.size == 2) null else parts[0], lastDir = if (up) "up" else "down"),
+            note = "멈춘 바로 뒤 \"${m.groups["a"]!!.value} ${m.groups["v"]!!.value}\"라 모델을 거치지 않고 멈추기 전 목표(머리 ${g.head.roundToInt()}도, 다리 ${g.leg.roundToInt()}도)까지 이어 가요.")
     }
 
     /** 11/17: 숫자 두 개 + 올려·내려에 "로"가 없으면("머리 십 도 다리 십 도 올려") 각각 그만큼 더 움직인다(숫자 하나일 때와 같은 기준).
@@ -224,21 +252,34 @@ class Brain(private val clock: () -> Long) {
     }
     private fun num(w: String): Double? = (w.toIntOrNull() ?: sinoNum(w))?.toDouble()
 
-    fun stopNow(s: BedState, note: String): Turn {
-        val a = Angles(s.angles.head.roundToInt().toDouble(), s.angles.leg.roundToInt().toDouble())
-        val moved = Part.entries.filter { s.moveStart[it].roundToInt() != a[it].roundToInt() }
-        val say = when (moved.size) {
-            1 -> { val p = moved[0]; "${p.ko}를 ${a[p].roundToInt()}도까지 ${if (a[p] > s.moveStart[p]) "올리고" else "내리고"} 멈췄어요" }
+    /** 움직이기 시작한 각도(from)와 멈춘 각도(at)로 "○도에서 멈췄어요" 대답을 만든다 */
+    fun stopSay(from: Angles, at: Angles): String {
+        val a = Angles(at.head.roundToInt().toDouble(), at.leg.roundToInt().toDouble())
+        val moved = Part.entries.filter { from[it].roundToInt() != a[it].roundToInt() }
+        return when (moved.size) {
+            1 -> { val p = moved[0]; "${p.ko}를 ${a[p].roundToInt()}도까지 ${if (a[p] > from[p]) "올리고" else "내리고"} 멈췄어요" }
             2 -> "머리 ${a.head.roundToInt()}도, 다리 ${a.leg.roundToInt()}도에서 멈췄어요"
             else -> "멈췄어요"
         }
-        return Turn(s.copy(target = s.angles, after = "", pending = null), say = say, note = note)
+    }
+
+    fun stopNow(s: BedState, note: String): Turn {
+        // 11/26(1번): 멈출 때도 가장 가까운 5도 자리에 선다(23도 → 25도, 17도 → 15도. 최대 2.5도 더 움직임). 그래야 다음 "5도 올려"가 정확히 5도다
+        val a = Brain.stopAt(s.angles)
+        val say = stopSay(s.moveStart, a)
+        // 11/24 "말은 35도인데 실제는 34도": 보드는 반올림한 각도를 말하는데 침대는 소수 각도(34.6)에 서 있었다.
+        // 말한 정수 각도(a)를 멈출 자리로 보내 침대도 그 각도에 맞춰 선다(0.5도 안쪽만 더 움직임)
+        return Turn(s.copy(target = a, after = "", pending = null, resumeGoal = s.target), say = say, note = note)
     }
 
     private fun moveTo(s: BedState, target: Angles, purpose: Purpose?, after: String, targetMove: Boolean = false): Turn {
-        if (target.same(s.target)) return Turn(s.copy(purpose = purpose, pending = null), say = after)
+        // 11/25: 이미 그 자세인데 "바꿨어요"라고 하면 안 움직인 것과 맞지 않는다. 자세를 불렀는데 각도가 같으면 "이미 ○ 자세예요"
+        // 11/26 "다 올려를 여러 번 말해": 이미 그 목표로 움직이는 중이면 지금 대답하지 않는다(다 움직인 뒤 한 번만 말함)
+        if (target.same(s.target) && s.moving) return Turn(s.copy(pending = null), note = "이미 그 자리로 움직이는 중이라 다 움직인 뒤 한 번만 말해요.")
+        if (target.same(s.target)) return Turn(s.copy(purpose = purpose, pending = null),
+            say = if (targetMove && purpose != null && after.endsWith("자세로 바꿨어요")) (if (purpose == Purpose.FLAT) "이미 평평해요" else "이미 ${purpose.ko} 자세예요") else after)
         return Turn(
-            s.copy(undo = s.target to s.purpose, moveStart = s.angles, target = target, purpose = purpose, after = after, pending = null, lastMoveWasTarget = targetMove),
+            s.copy(undo = s.target to s.purpose, moveStart = s.angles, target = target, purpose = purpose, after = after, pending = null, lastMoveWasTarget = targetMove, resumeGoal = null),
             note = "움직이는 중이에요. 다 움직인 뒤 결과를 말해요.",
         )
     }
@@ -333,7 +374,7 @@ class Brain(private val clock: () -> Long) {
         var q = p.question
         if (q.isEmpty() && p.kind in setOf("set_time", "amount", "alarm")) q = handle(s.copy(pending = null), p.heard, parseKv(p.output), p.output).say
         for (h in Rules.NEED.values.toSet() + Rules.EXACT) q = q.removePrefix("$h ").removePrefix(h)
-        if (p.kind == "part") q = "어느 쪽을 맞출까요?"
+        if (p.kind == "part") q = if ("command=tell_angles" in p.output) "어느 쪽 각도를 알려 드릴까요?" else "어느 쪽을 맞출까요?"   // 11/23: 없는 판 각도 묻기를 다시 물을 때
         // 새 물음으로 다시 10초를 기다리도록 묻던 것을 새로 담는다(내용은 같음)
         return Turn(s.copy(pending = p.copy()), say = listOf(head, q.trim()).filter { it.isNotEmpty() }.joinToString(" "))
     }
@@ -341,7 +382,11 @@ class Brain(private val clock: () -> Long) {
     /** 들은 말과 모델 출력(검사를 통과한 명령)으로 다음 상태를 만든다.
      *  들은 말에 쓰지 않는 한자어 시각이 있어 시각을 비운 채 되묻게 되면 "정확한 시각을 다시 말씀해 주세요."를 앞에 붙인다 */
     private var depth = 0
-    fun handle(s0: BedState, heard: String, c0: Command, raw0: String): Turn {
+    fun handle(s0: BedState, heard: String, c00: Command, raw00: String): Turn {
+        // 11/23(24차): 옛 예약 꼴(change_reserve·change_reserve_purpose)은 reserve로 바꿔 읽는다(되묻기에 담는 출력도 새 꼴로)
+        val raw0 = legacyReserve(raw00); val c0 = if (raw0 == raw00) c00 else parseKv(raw0)
+        // 이유 묻기는 묻던 것을 지우기 전에 답한다(묻던 질문이 무엇이었는지 봐야 함)
+        if (c0.token == "maum_4" && c0.command == "tell_reason") return reasonTurn(s0)
         depth++
         try { return handleTop(s0, heard, c0, raw0, depth == 1) } finally { depth-- }
     }
@@ -355,6 +400,23 @@ class Brain(private val clock: () -> Long) {
         val guard = top && c0.token == "maum_0" && c0.command == "adjust" && c0["confirm"] == "no" && complaintOnly(heard)
         val c = if (guard) c0.copy(kv = c0.kv + ("confirm" to "yes")) else c0
         val raw = if (guard) setField(raw0, "confirm", "yes") else raw0
+        // 11/21 보드 시험: "좌판 내려"를 모델이 머리로 냈다(학습 자료에 좌판이 없음). 우리 침대는 머리·다리만 움직이므로
+        // 없는 판(좌판·가운데 판·엉덩이 쪽)을 말하고 머리·다리 쪽을 따로 말하지 않았으면 움직이지 않고 어느 쪽인지 묻는다
+        // 11/23(규칙표 11-57, 개선점 19): 없는 판이면 "어느 쪽을 맞출까요?" 대신 어느 부위인지 알 수 없다고 따로 안내하고 머리·다리를 묻는다.
+        // 방향 없는 "더"(direction=same)는 부위만 묻고 방향은 직전 방향(lastDir)을 그대로 쓴다
+        if (top && c.token == "maum_0" && (c.command == "adjust" || c.command == "reserve_adjust") && "part=" in raw && noSuchPanel(heard)) {
+            var out = setField(raw, "part", "none")
+            if (c["direction"] == "same" && s0.lastDir != null) out = setField(out, "direction", s0.lastDir)
+            return Turn(s0.copy(pending = Pending("part", out, heard)), say = PANEL_UNKNOWN,
+                note = "침대에 없는 판을 말해 움직이지 않고 머리·다리 중 어느 쪽인지 물었어요.")
+        }
+        // 11/23(11-57): "좌판 몇 도야"(tell_angles)도 각도 대신 같은 안내로 부위를 다시 묻고, 부위를 답하면 그 부위 각도를 말한다
+        if (top && c.token == "maum_4" && c.command == "tell_angles" && Purpose.of(c["purpose"]) == null && noSuchPanel(heard))
+            return Turn(s0.copy(pending = Pending("part", setField(raw, "part", "none"), heard)), say = PANEL_UNKNOWN,
+                note = "침대에 없는 판의 각도를 물어 머리·다리 중 어느 쪽인지 다시 물었어요.")
+        // 11/23(11-57): 부위를 묻는 중 "좌판이요"처럼 없는 판으로 답하면(모델은 unclear) 같은 안내로 다시 묻는다. 묻던 것은 그대로
+        if (top && s0.pending?.kind == "part" && c.token == "maum_2" && noSuchPanel(heard))
+            return Turn(s0.copy(pending = s0.pending.copy()), say = PANEL_UNKNOWN, note = "부위를 묻는 중 없는 판으로 답해 다시 물었어요.")
         var t = handleInner(s0, heard, c, raw)
         if (guard) t = t.copy(note = listOf(t.note, "지금 상태만 말한 불평이라 바로 움직이지 않고 먼저 물었어요.").filter { it.isNotEmpty() }.joinToString(" "))
         if (t.state.memory != s0.memory) {
@@ -507,6 +569,14 @@ class Brain(private val clock: () -> Long) {
         // R2(11/04): 울리는 중 기간만 말한 대답("오분만", "십 분 더")은 울리는 알람 미루기로 받는다(최대 30분 규칙은 미루기와 같음)
         if (s.ringing != null && c.token == "maum_2" && c["type"] in setOf("duration", "relative_time") && Regex("\\d\\d:\\d\\d").matches(c["value"]))
             return alarm(s, heard, Command("maum_1", "delay_active", mapOf("time" to c["value"], "confirm" to "no")), raw)
+        // 11/23(11-53, 규칙 7): 알람 울리는 중 "괜찮아·아니야·그냥 둬"(cancel)는 알람을 끄지 않고 그대로 둔다. 덧셈 알람이면 문제를 다시 읽어 준다
+        if (s.ringing != null && c.token == "maum_2" && c["type"] == "cancel") {
+            val q = s.question
+            return if (s.ringing.type == "question" && q != null) Turn(s, say = Brain.addQ(q.first, q.second), note = "알람은 끄지 않고 문제를 다시 읽었어요.")
+            else Turn(s, note = "알람은 끄지 않고 그대로 둬요.")
+        }
+        // 11/23(개선점 17): 알람 울리는 중 "알람 꺼"는 종류별로 끄는 방법을 알려 준다. 기본 알람은 말로 끄는 알람이라 끈다
+        if (s.ringing != null && c.token == "maum_1" && c.command == "off") return ringingOff(s)
         if (s.ringing != null) {
             val allowed = c.command == "delay_active" || (c.command == "set" && c["time_type"] == "relative") || (c.token == "maum_2" && c["type"] in setOf("number", "reference", "cancel"))
             // 11/10 결정: 덧셈 문제를 묻는 중 끄라는 말 등은 "문제를 풀어야 꺼져요"라고 하고 문제를 다시 읽는다
@@ -658,8 +728,10 @@ class Brain(private val clock: () -> Long) {
             "maum_3" -> Turn(s.copy(pending = null), say = when (c["reason"]) {
                 "app_only" -> "그건 스마트폰 잘자요 앱에서 설정할 수 있어요"
                 "unclear" -> "무엇을 할까요? '머리 올려'나 '알람 꺼'처럼 말씀해 주세요"
-                "reservation_time_exceeded" -> "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요"
-                "alarm_time_expression_invalid" -> "몇 시간 뒤로는 24시간 안까지만 맞출 수 있어요. 날짜와 시각으로 말씀해 주세요"
+                "reservation_time_exceeded" -> "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요"
+                // 11/24 경계 13(규칙표 11-74): 종류가 다른 일 둘 이상을 한 번에 말함
+                "one_at_a_time" -> "한 번에 한 가지 일만 말씀해 주세요"
+                "alarm_time_expression_invalid" -> "몇 시간 뒤로는 이십사 시간 안까지만 맞출 수 있어요. 날짜와 시각으로 말씀해 주세요"
                 // R9(11/04): 꺼 둔 알람을 그날만 켜는 요청은 지원하지 않는다. 날짜로 알람을 고르는 것은 되므로 그렇게 말하지 않는다
                 // 11/07: 모델이 할 수 있는 요청을 못 알아듣고 out_of_scope로 낼 때도 있어서, 못 한다고 단정하지 않고 다시 말해 달라고 한다
                 "out_of_scope" -> if (Regex("켜").containsMatchIn(heard) && Regex("(?:그날|하루|당일|이번|한 번|그 날)만|그날 하루").containsMatchIn(heard)) "꺼 둔 알람을 특정 날짜에만 켜는 기능은 지원하지 않아요" else Rules.MISHEARD
@@ -677,7 +749,7 @@ class Brain(private val clock: () -> Long) {
             if (p == null) Turn(s.copy(pending = Pending("purpose", raw, heard)), say = "어떤 자세로 바꿀까요?")
             else {
                 val mem = s.memory[p]
-                moveTo(s.copy(lastCalled = p), mem ?: Rules.DEFAULTS.getValue(p), p, "${if (mem != null) "늘 보시던 " else ""}${p.ko} 자세로 바꿨어요", targetMove = true)
+                moveTo(s.copy(lastCalled = p), mem ?: Rules.DEFAULTS.getValue(p), p, "${p.ko} 자세로 바꿨어요", targetMove = true)
             }
         }
         "adjust" -> adjust(s, heard, c, raw)
@@ -706,18 +778,19 @@ class Brain(private val clock: () -> Long) {
         }
         "undo" -> when (c["destination"]) {
             "factory" -> moveTo(s, Angles(0.0, 0.0), null, "처음 자세로 돌아갔어요")
-            "saved" -> { val p = s.lastCalled; if (p == null) moveTo(s, Angles(0.0, 0.0), null, "평평하게 맞췄어요") else moveTo(s, s.memory[p] ?: Rules.DEFAULTS.getValue(p), p, "${p.ko} 자세로 돌아갔어요") }
+            // 11/23(개선점 11): 되돌아갈 곳이 평평한 자세면 그 이름을 말한다
+            "saved" -> { val p = s.lastCalled; if (p == null) moveTo(s, Angles(0.0, 0.0), null, "평평한 자세로 돌아갔어요") else moveTo(s, s.memory[p] ?: Rules.DEFAULTS.getValue(p), p, "${p.ko} 자세로 돌아갔어요") }
             else -> {
                 val u = s.undo
                 if (u == null) Turn(s, say = "되돌릴 자세가 없어요")
-                else moveTo(s, u.first, u.second, "조절하기 전 자세로 돌아갔어요").let { it.copy(state = it.state.copy(undo = null)) }
+                else moveTo(s, u.first, u.second, "조절하기 전 ${backTo(u.first)}로 돌아갔어요").let { it.copy(state = it.state.copy(undo = null)) }
             }
         }
         "set_default" -> {
             val p = Purpose.of(c["purpose"]) ?: s.purpose
             when {
                 s.moving -> Turn(s, say = "멈춘 뒤에 말씀해 주세요")
-                p == null || p == Purpose.FLAT -> Turn(s.copy(pending = Pending("purpose", setField(raw, "purpose", "none"), heard)), say = "어느 자세로 저장할까요? 독서, TV, 휴식, 잠 중에 말해 주세요")
+                p == null || p == Purpose.FLAT -> Turn(s.copy(pending = Pending("purpose", setField(raw, "purpose", "none"), heard)), say = "어느 자세로 저장할까요? 독서, 티비, 휴식, 잠 중에 말해 주세요")   // 11/23: TV는 티비로
                 // 저장해도 그 자세 각도가 그대로면 바꾸는 게 없다. 각도가 바뀌면 동의를 받고 저장한다
                 s.target.same(s.memory[p] ?: Rules.DEFAULTS.getValue(p)) -> Turn(s, say = "지금 자세가 이미 ${p.ko} 기본 자세예요")
                 else -> Turn(s.copy(pending = Pending("save", setField(raw, "purpose", p.code), heard, angles = s.target)), say = "지금 자세를 ${p.ko} 기본 자세로 저장할까요?")
@@ -738,7 +811,8 @@ class Brain(private val clock: () -> Long) {
                 else -> { val q = Purpose.of(p)!!; Turn(s.copy(pending = Pending("reset", raw, heard)), say = "${q.ko} 자세의 저장 각도를 ${dest}으로 되돌릴까요?") }
             }
         }
-        "reserve" -> {
+        // 11/23(24차, 규칙표 11-64): 자세 예약 명령은 reserve 하나. 예약은 하나만 걸리므로 걸린 예약이 있으면 말한 값만 바꾸고, 없으면 새로 만든다
+        "reserve" -> if (s.reservation != null || c["time_type"] in setOf("earlier", "later")) changeReservation(s, heard, c, raw) else {
             val p = Purpose.of(c["purpose"])
             val mins = minutesFrom(c)
             when {
@@ -749,13 +823,13 @@ class Brain(private val clock: () -> Long) {
                     val guess = if (minutesFrom(c.copy(kv = c.kv + ("ampm" to "am")))!! <= minutesFrom(c.copy(kv = c.kv + ("ampm" to "pm")))!!) "am" else "pm"
                     Turn(s.copy(pending = Pending("ampm", setField(raw, "ampm", guess), heard)), say = "${ampmKo(guess)} ${clockKo(c["time"])}인가요?")
                 }
-                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요")
+                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요")
                 else -> {
                     val label = timeLabel(c, mins)
                     val target = s.memory[p] ?: Rules.DEFAULTS.getValue(p)
-                    val what = if (p == Purpose.FLAT) "평평하게" else "${p.ko} 자세로"
+                    val what = if (p == Purpose.FLAT) "평평하게 하도록" else "${p.ko} 자세로 바꾸도록"   // 11/25: "평평하게 바꾸도록" → "평평하게 하도록"
                     val replaced = s.reservation?.let { "기존 ${it.label} 예약 대신 " } ?: ""
-                    Turn(s.copy(reservation = Reservation(clock() + mins * 60_000L, label, p, target), pending = null), say = "${replaced}${label}에 $what 바꾸도록 예약했어요")
+                    Turn(s.copy(reservation = Reservation(clock() + mins * 60_000L, label, p, target), pending = null), say = "${replaced}${label}에 $what 예약했어요")
                 }
             }
         }
@@ -770,7 +844,7 @@ class Brain(private val clock: () -> Long) {
                     val guess = if (minutesFrom(c.copy(kv = c.kv + ("ampm" to "am")))!! <= minutesFrom(c.copy(kv = c.kv + ("ampm" to "pm")))!!) "am" else "pm"
                     Turn(s.copy(pending = Pending("ampm", setField(raw, "ampm", guess), heard)), say = "${ampmKo(guess)} ${clockKo(c["time"])}인가요?")
                 }
-                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요")
+                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요")
                 else -> {
                     val (h, l) = read.first!!
                     val t = Angles(clamp(h, Part.HEAD), clamp(l, Part.LEG))
@@ -796,7 +870,7 @@ class Brain(private val clock: () -> Long) {
                     val guess = if (minutesFrom(c.copy(kv = c.kv + ("ampm" to "am")))!! <= minutesFrom(c.copy(kv = c.kv + ("ampm" to "pm")))!!) "am" else "pm"
                     Turn(s.copy(pending = Pending("ampm", setField(raw, "ampm", guess), heard)), say = "${ampmKo(guess)} ${clockKo(c["time"])}인가요?")
                 }
-                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요")
+                mins > 24 * 60 -> Turn(s, say = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요")
                 else -> {
                     val plan = AdjustPlan(part, dir ?: "none", c["amount"], type)
                     val label = timeLabel(c, mins)
@@ -852,7 +926,7 @@ class Brain(private val clock: () -> Long) {
                     val at = when (tt) { "earlier" -> r.atMs - d * 60_000L; "later" -> r.atMs + d * 60_000L; else -> clock() + (minutesFrom(c) ?: d) * 60_000L }
                     val left = ((at - clock()) / 60_000L).toInt().coerceAtLeast(1)
                     val label = "${duration(left)} 뒤"
-                    val how = when (tt) { "earlier" -> "${duration(d)} 앞당겼어요"; "later" -> "${duration(d)} 늦췄어요"; else -> "${label}로 바꿨어요" }
+                    val how = when (tt) { "earlier" -> "${duration(d)} 앞당겼어요"; "later" -> "${duration(d)} 늦췄어요"; else -> "${ro(label)} 바꿨어요" }
                     Turn(s.copy(reservation = r.copy(atMs = at, label = label)), say = "$name 예약을 $how")
                 }
             }
@@ -874,7 +948,7 @@ class Brain(private val clock: () -> Long) {
             when {
                 u == null -> Turn(s, say = Rules.NOT_NOW)
                 !s.lastMoveWasTarget -> Turn(s, say = "직전 이동에 대해서만 취소할 수 있어요")
-                else -> moveTo(s, u.first, u.second, "이동하기 전 자세로 돌아갔어요").let { it.copy(state = it.state.copy(undo = null)) }
+                else -> moveTo(s, u.first, u.second, "이동하기 전 ${backTo(u.first)}로 돌아갔어요").let { it.copy(state = it.state.copy(undo = null)) }
             }
         }
         "reserve_undo" -> {
@@ -904,14 +978,18 @@ class Brain(private val clock: () -> Long) {
             if (type == "target") {
                 val v = if (amount == "max") null else amount.toDouble()
                 val t = if (v == null) Rules.LIMIT else Angles(clamp(v, Part.HEAD), clamp(v, Part.LEG))
-                return moveTo(s, t, s.purpose, if (v == 0.0) "평평하게 맞췄어요" else "머리와 다리를 맞췄어요")
+                val five = if (v != null && off5(v)) FIVE else ""
+                // 11/23(개선점 12): "전부 올려·다 올려"(둘 다 끝까지)는 "끝까지 올렸어요"
+                // 11/25 "독서 자세로 바꿔 줘 했는데 안 움직이고 바꿨다고 함": 독서 자세를 부른 뒤 "평평하게·전부 올려"를 해도 지금 자세가 독서로 남아,
+                // 그 뒤 조절한 각도가 독서 자세로 덮어써졌다. 둘 다 한 각도로 맞추면 부른 자세에서 벗어난 것으로 본다(평평하게는 FLAT, 나머지는 자세 없음)
+                return moveTo(s, t, if (v == 0.0) Purpose.FLAT else null, if (v == 0.0) "평평하게 맞췄어요" else if (v == null) "끝까지 올렸어요" else "${five}머리와 다리를 맞췄어요")
             }
             val dir = c["direction"]
             if (dir != "up" && dir != "down") return Turn(s.copy(pending = Pending("direction", raw, heard)), say = "올릴까요, 내릴까요?")
             val step = stepOf(amount)
             val sign = if (dir == "up") 1 else -1
             val t = Angles(clamp(s.target.head + sign * step, Part.HEAD), clamp(s.target.leg + sign * step, Part.LEG))
-            return remember(moveTo(s, t, s.purpose, "머리와 다리를 ${if (dir == "up") "올렸어요" else "내렸어요"}"))
+            return remember(moveTo(s, t, s.purpose, "${if (off5(step)) FIVE else ""}머리와 다리를 ${if (dir == "up") "올렸어요" else "내렸어요"}"))
         }
         val part = when (c["part"]) { "head" -> Part.HEAD; "leg" -> Part.LEG; else -> s.lastPart }
             ?: return Turn(s.copy(pending = Pending("part", raw, heard)), say = "어느 쪽을 맞출까요? 머리, 다리 중에 말해 주세요")
@@ -922,14 +1000,18 @@ class Brain(private val clock: () -> Long) {
             // 11/10 Q7: "계속 끝까지"(max, same)는 직전 방향이 내림이면 가장 낮게, 아니면 최대까지
             if (amount == "max" && dir == "down") { to = 0.0; result = "${part.ko}를 끝까지 내렸어요" }
             else if (amount == "max") { to = Rules.LIMIT[part]; result = "${part.ko}를 최대인 ${to.roundToInt()}도까지 올렸어요" }
-            else { val want = snap5(amount.toDouble()); to = clamp(want, part); result = if (to == want && to == 0.0) "${part.ko}를 끝까지 내렸어요" else if (to == want) "${part.ko}를 ${to.roundToInt()}도로 맞췄어요" else "${part.ko}를 최대인 ${to.roundToInt()}도까지 올렸어요" }
+            else { val want = snap5(amount.toDouble()); to = clamp(want, part); result = if (to == want && to == 0.0) "${part.ko}를 끝까지 내렸어요" else if (to == want) "${if (off5(amount.toDouble())) FIVE else ""}${part.ko}를 ${to.roundToInt()}도로 맞췄어요" else "${part.ko}를 최대인 ${to.roundToInt()}도까지 올렸어요" }
         } else {
             if (dir != "up" && dir != "down") return Turn(s.copy(pending = Pending("direction", raw, heard)), say = "${part.ko} 올릴까요, 내릴까요?")
             val step = stepOf(amount)
             val want = cur + if (dir == "up") step else -step
             to = clamp(want, part)
             if (abs(to - cur) < 0.5) return Turn(s.copy(lastPart = part, lastDir = dir), say = if (dir == "up") "${part.ko}는 이미 최대인 ${Rules.LIMIT[part].roundToInt()}도예요" else "${part.ko}는 이미 가장 낮아요")
-            result = if (to != snap5(want) && dir == "up") "${part.ko}를 최대인 ${to.roundToInt()}도까지 올렸어요" else "${part.ko}를 ${abs(to - cur).roundToInt()}도 ${if (dir == "up") "올렸어요" else "내렸어요"}"
+            // 11/26: 지금 각도가 5도 단위가 아니면(멈춘 자리 등) "5도 단위로만 움직여서 3도 올렸어요" 대신 도착한 각도를 말한다.
+            // "5도 단위로만" 안내는 사람이 5도 단위가 아닌 양(7도 등)을 말했을 때만 붙인다
+            result = if (want > Rules.LIMIT[part] && dir == "up") "${part.ko}를 최대인 ${to.roundToInt()}도까지 올렸어요"
+                else if (off5(cur)) "${if (off5(step)) FIVE else ""}${part.ko}를 ${to.roundToInt()}도로 ${if (dir == "up") "올렸어요" else "내렸어요"}"
+                else "${if (off5(step)) FIVE else ""}${part.ko}를 ${abs(to - cur).roundToInt()}도 ${if (dir == "up") "올렸어요" else "내렸어요"}"
         }
         val t = moveTo(s, s.target.with(part, to), s.purpose, result, targetMove = type == "target")
         return remember(t.copy(state = t.state.copy(lastPart = part, lastDir = if (to >= cur) "up" else "down")))
@@ -950,18 +1032,51 @@ class Brain(private val clock: () -> Long) {
     /** 예약 시각이 되었을 때 옮겨 갈 각도(조절 예약은 그때 각도에서 계산) */
     fun reservedTarget(s: BedState, r: Reservation): Angles = r.adjust?.let { adjustTarget(s.target, it) } ?: r.target
 
+    /** 11/23(개선점 11): 되돌아갈 곳의 이름. 머리·다리가 모두 0도면 "평평한 자세", 아니면 "자세" */
+    private fun backTo(a: Angles) = if (a.same(Angles(0.0, 0.0))) "평평한 자세" else "자세"
+
     private fun stepOf(amount: String) = when (amount) { "small" -> Rules.SMALL; "large" -> Rules.LARGE; "none" -> Rules.DEFAULT_STEP; else -> amount.toDouble() }
+
+    /** 11/24 경계 12: "머리 올리고 다리 내려"(none up·none down = 10도씩), "머리 십 도 올리고 다리 오 도 내려", "머리 삼십 도로 하고 다리는 올려"를 한 번에 */
+    private fun movePerPart(s: BedState, c: Command, ht: String, lt: String): Turn {
+        val cur = s.target
+        fun goal(p: Part, v: String, t: String): Double = when (t) {
+            "up" -> clamp(cur[p] + stepOf(v), p)
+            "down" -> clamp(cur[p] - stepOf(v), p)
+            else -> when (v) { "max" -> Rules.LIMIT[p]; "none" -> cur[p]; else -> clamp(v.toDouble(), p) }
+        }
+        val nh = goal(Part.HEAD, c["head"], ht); val nl = goal(Part.LEG, c["leg"], lt)
+        fun part(p: Part, t: String, to: Double): String {
+            val d = abs(to - cur[p]).roundToInt()
+            return when {
+                t == "target" -> "${p.ko}를 ${to.roundToInt()}도로 맞추"
+                d == 0 -> "${p.ko}는 그대로 두"
+                to > cur[p] -> "${p.ko}를 ${d}도 올리"
+                else -> "${p.ko}를 ${d}도 내리"
+            }
+        }
+        fun past(x: String) = when { x.endsWith("맞추") -> x.dropLast(2) + "맞췄어요"; x.endsWith("올리") -> x.dropLast(2) + "올렸어요"; x.endsWith("내리") -> x.dropLast(2) + "내렸어요"; else -> x.dropLast(1) + "뒀어요" }
+        if (nh == cur.head && nl == cur.leg) return Turn(s.copy(pending = null), say = "머리와 다리는 이미 더 움직일 수 없어요")
+        val odd = listOf(c["head"] to ht, c["leg"] to lt).any { (v, t) -> v.toDoubleOrNull()?.let { off5(it) } == true && t != "none" }
+        val what = "${if (odd) FIVE else ""}${part(Part.HEAD, ht, nh)}고 ${past(part(Part.LEG, lt, nl))}"
+        val t = moveTo(s.copy(angleAsks = 0), Angles(nh, nl), s.purpose, what, targetMove = false)
+        return t.copy(state = t.state.copy(lastPart = null, lastDir = if (ht == lt) ht else null))
+    }
 
     /** 11/10 Q12: 머리와 다리 각도를 한 번에. 자세 이름이 있으면 침대는 그대로 두고 그 자세 저장값만 바꾼다. 최대를 넘으면 최대로 맞추고 알린다 */
     private fun setAngles(s: BedState, heard: String, c: Command, raw: String): Turn {
+        // 11/24 규격(24차 경계 12, 규칙표 11-73): 방향 칸이 머리·다리 따로(head_type·leg_type). 한쪽이라도 올려·내려면 부위마다 따로 움직인다
+        val ht = c["head_type"]; val lt = c["leg_type"]
+        if (Purpose.of(c["purpose"]) == null && (ht != "target" || lt != "target")) return movePerPart(s, c, ht, lt)
         val read = readAngles(s, heard, c, raw)
         if (read.second != null) return read.second!!
         val (h, l) = read.first!!
         val th = clamp(h, Part.HEAD); val tl = clamp(l, Part.LEG)
         val what = "${if (th < snap5(h)) "머리는 최대인" else "머리"} ${th.roundToInt()}도, ${if (tl < snap5(l)) "다리는 최대인" else "다리"} ${tl.roundToInt()}도로 맞췄어요"
         val p = Purpose.of(c["purpose"])
-        if (p != null && p != Purpose.FLAT) return Turn(s.copy(memory = s.memory + (p to Angles(th, tl)), pending = null, angleAsks = 0), say = "${p.ko} 자세를 $what")
-        val t = moveTo(s.copy(angleAsks = 0), Angles(th, tl), s.purpose, what, targetMove = true)
+        // 11/23(개선점 10): 침대는 움직이지 않고 자세 저장값만 바꾸므로 "맞췄어요"가 아니라 "저장했어요"
+        if (p != null && p != Purpose.FLAT) return Turn(s.copy(memory = s.memory + (p to Angles(th, tl)), pending = null, angleAsks = 0), say = "${p.ko} 자세를 ${what.removeSuffix("맞췄어요")}저장했어요")
+        val t = moveTo(s.copy(angleAsks = 0), Angles(th, tl), s.purpose, (if (off5(h) || off5(l)) FIVE else "") + what, targetMove = true)
         return remember(t.copy(state = t.state.copy(lastPart = null, lastDir = null)))
     }
 
@@ -1067,7 +1182,7 @@ class Brain(private val clock: () -> Long) {
         return when {
             xs == null -> null to Turn(s.copy(pending = Pending("alarm", raw, heard)), say = "어떤 알람을 $verb?")
             xs.isEmpty() -> null to Turn(s, say = "말씀하신 알람이 없어요")
-            // 넷 이상이면 몇 개 읽고 마는 대신 개수를 말하고 전부인지 묻는다(11/09). "응"이면 전부, 시각을 말하면 그 알람
+            // 넷 이상이면 몇 개 읽고 마는 대신 개수를 말하고 전부인지 묻는다(11/09 "고쳐"). "응"이면 전부, 시각을 말하면 그 알람
             xs.size > 3 && c["target"] != "all" -> null to Turn(s.copy(pending = Pending("alarm", raw, heard, alarms = xs)), say = manyAlarms(c, xs, verb))
             // 11/10 결정: 읽어 준 목록 바로 뒤 "두 번째 거"를 받으려고 목록을 읽었다는 것을 남긴다(같은 조건으로 다시 찾으면 같은 순서)
             xs.size > 1 && c["target"] != "all" -> null to Turn(s.copy(pending = Pending("alarm", raw, heard, listed = true)),
@@ -1097,6 +1212,8 @@ class Brain(private val clock: () -> Long) {
             if (c["date"] != "none") out = setField(out, "date", c["date"])
             return rerun(s, heard, out)
         }
+        // 11/23(11-63): 계속 울리는 알람은 버튼으로만 끄므로 버튼 있는 침대에서만 맞춘다
+        if (c["type"] == "continuous" && !s.hasButton) return Turn(s.copy(pending = null), say = NO_BUTTON, note = "버튼 없는 침대라 계속 울리는 알람을 맞추지 않았어요.")
         val t = c["time"]
         if (t == "none") return Turn(s.copy(pending = Pending("set_time", raw, heard)), say = if (c["date"] != "none") "${dayKo(c["date"])} 알람을 몇 시에 맞출까요?" else "몇 시에 맞출까요?")
         val n = now(); val today = n.toLocalDate()
@@ -1116,7 +1233,9 @@ class Brain(private val clock: () -> Long) {
         var days = AlarmItem.days(c["days"])
         if (c["repeat"] == "weekly" && days.isEmpty()) days = setOf((date ?: today).dayOfWeek)
         if (days.isNotEmpty()) date = null
-        else if (date == null) date = if (today.atTime(time).isAfter(n)) today else today.plusDays(1)
+        else if (date == null) date = today   // 11/23(규칙표 11-61): 날짜 없는 시각은 오늘. 지났어도 내일로 넘기지 않는다
+        // 11/23(11-61): 한 번 울리는 알람의 그 시각이 이미 지났으면 맞추지 않고 알린다(오전·오후를 되물은 뒤에도 같음)
+        if (date != null && !date.atTime(time).isAfter(n)) return Turn(s.copy(pending = null), say = PAST_TIME, note = "이미 지난 시각이라 알람을 맞추지 않았어요.")
         val dup = s.alarms.firstOrNull { it.time == time && it.enabled && ((days.isNotEmpty() && it.days.containsAll(days)) || (date != null && it.ringsOn(date))) }
         if (dup != null) return Turn(s.copy(lastAlarmId = dup.id), say = "이미 ${label(dup)} 알람이 맞춰져 있어요")
         val type = if (c["type"] == "none") "basic" else c["type"]
@@ -1127,7 +1246,7 @@ class Brain(private val clock: () -> Long) {
     /** 그 회차만(scope=once) 바꾸기의 한 대상: 알람, 원래 회차의 날, 바뀐 날짜·시각 */
     private data class OnceMove(val a: AlarmItem, val day: java.time.LocalDate, val at: java.time.LocalDateTime)
 
-    /** 그 회차만(scope=once) 바꾸기(11/04 9·10·11차 검토). 고른 알람마다 같은 원칙을 적용한다.
+    /** 그 회차만(scope=once) 바꾸기(11/04 검토 9·10·11차). 고른 알람마다 같은 원칙을 적용한다.
      *  - 바꿀 날: 날짜를 말했으면 그날, 말하지 않았으면("이번만") 그 알람이 다음에 울리는 날
      *  - at: 그 회차(알람, 날)의 바뀐 날짜와 시각. 당기거나 늦춰 자정을 넘으면 날짜도 넘어간다(밤 11시 반을 한 시간 늦추면 다음 날 0시 반)
      *  - 먼저 알람마다 계산하고 확인한 뒤에만 상태를 바꾼다. 다음 알람은 바꾸지 않고(원래 시각·날짜·건너뛰기 그대로) 이유를 알린다
@@ -1243,13 +1362,18 @@ class Brain(private val clock: () -> Long) {
                 // 11/14 보드 시험: 없는 알람(9시 40분)에도 종류부터 묻고 나서야 "없어요"라고 했다. 알람부터 찾고, 있을 때만 종류를 묻는다
                 val (xs0, ask) = targets(s, heard, c, raw, "바꿀까요"); if (ask != null) return ask
                 val xs = xs0!!; val type = c["type"]
+                if (type == "continuous" && !s.hasButton) return Turn(s.copy(pending = null), say = NO_BUTTON, note = "버튼 없는 침대라 계속 울리는 알람으로 바꾸지 않았어요.")   // 11/23(11-63)
+                // 11/23(규칙표 11-52·11-59): "두 자리 덧셈 알람으로 바꿔 줘"처럼 종류와 난이도를 함께 말하면 난이도도 맞춘다.
+                // 기본·침대 이탈·계속 울리는 알람은 덧셈 알람으로 바꾸며 그 난이도로, 이미 덧셈이면 난이도만 바꾼다
+                val lv = if (type == "question") heardLevel(heard) else null
                 if (type == "none") return Turn(s.copy(pending = Pending("alarm_type", raw, heard), lastAlarmId = xs.last().id), say = "어떤 알람으로 바꿀까요? 침대에서 나와야 꺼지는 알람과 문제를 풀어야 꺼지는 알람이 있어요")
                 val d = AlarmItem.date(c["date"], today)
                 scopeAsk(s, raw, heard, c, xs, d)?.let { return it }
+                if (lv != null && xs.all { it.type == type }) return Turn(update(s, xs) { it.copy(level = lv) }, say = "${obj(xs)} ${if (lv == 1) "한" else "두"} 자리 문제로 바꿨어요")
                 if (xs.all { it.type == type }) return Turn(s.copy(lastAlarmId = xs.last().id), say = "${topic(xs)} 이미 ${typeKo(type)} 알람이에요")
                 // 그날 회차만(scope=once): 시각 바꾸기와 같은 방식. 이미 그 종류인 알람은 바꿀 것이 없어 빼고 처리한다
-                if (c["scope"] == "once") return onceChange(s, xs.filter { it.type != type }, d, { a, day -> day.atTime(a.time) }, { it.copy(type = type) }) { ms -> "${obj(ms.map { it.a })} ${onceDay(ms)} ${typeKo(type)} 알람으로 바꿨어요" }
-                return Turn(update(s, xs) { it.copy(type = type) }, say = "${obj(xs)} ${typeKo(type)} 알람으로 바꿨어요")
+                if (c["scope"] == "once") return onceChange(s, xs.filter { it.type != type }, d, { a, day -> day.atTime(a.time) }, { it.copy(type = type, level = lv ?: it.level) }) { ms -> "${obj(ms.map { it.a })} ${onceDay(ms)} ${typeKo(type)} 알람으로 바꿨어요" }
+                return Turn(update(s, xs) { it.copy(type = type, level = lv ?: it.level) }, say = "${obj(xs)} ${if (lv != null) "${if (lv == 1) "한" else "두"} 자리 " else ""}${typeKo(type)} 알람으로 바꿨어요")
             }
             "change_level" -> {
                 val xs: List<AlarmItem> = if (c["context"] == "required") {
@@ -1258,14 +1382,25 @@ class Brain(private val clock: () -> Long) {
                 } else {
                     // 덧셈·계산·문제를 말한 난이도 요청의 대상은 덧셈 알람
                     val cc = if (c["target_type"] == "none") c.copy(kv = c.kv + ("target_type" to "question")) else c
-                    val (found, ask) = targets(s, heard, cc, raw, "바꿀까요"); if (ask != null) return ask; found!!
+                    // 11/23(11-59): "덧셈 두 자리로 바꿔"처럼 난이도를 정해 말했는데 가리킨 알람 중 덧셈 알람이 없으면,
+                    // 덧셈만 고르지 않고 다시 찾아 그 알람(기본·침대 이탈·계속 울리는)을 덧셈 알람으로 바꾸며 난이도를 맞춘다
+                    val fixed = c["level"] in setOf("one", "two", "up", "down") || heardLevel(heard) != null   // 11/23: 난이도가 두 단계뿐이라 up·down도 정해진 난이도
+                    val noAdd = fixed && cc["target_type"] == "question" && AlarmFinder.find(s.alarms, cc, today)?.isEmpty() == true
+                    val (found, ask) = targets(s, heard, if (noAdd) c.copy(kv = c.kv + ("target_type" to "none")) else cc, raw, "바꿀까요"); if (ask != null) return ask; found!!
                 }
                 scopeAsk(s, raw, heard, c, xs, AlarmItem.date(c["date"], today))?.let { return it }
                 if (c["scope"] == "once") return Turn(s, say = "알람 문제 난이도는 날짜를 골라 바꿀 수 없어요")
                 val cur = xs[0].level
-                val lv = when (c["level"]) { "one" -> 1; "two" -> 2; "up" -> cur + 1; "down" -> cur - 1; else -> return Turn(s.copy(pending = Pending("level", raw, heard)), say = "한 자리와 두 자리 중 어떤 덧셈으로 할까요?") }
-                if (lv > 2) return Turn(s, say = "이미 가장 어려운 두 자리 덧셈이에요")
-                if (lv < 1) return Turn(s, say = "이미 가장 쉬운 한 자리 덧셈이에요")
+                // 11/23(11-59): 들은 말의 난이도("한자리·두 자릿수·쉬운·어려운")가 있으면 그것으로 맞춘다
+                // 11/23: 난이도는 두 단계뿐이라 up = 두 자리, down = 한 자리
+                // "덜 어렵게"(down)처럼 방향 말이 있으면 방향이 먼저, 아니면 들은 난이도 말
+                val lv = when (c["level"]) { "up" -> 2; "down" -> 1; else -> null } ?: heardLevel(heard) ?: when (c["level"]) { "one" -> 1; "two" -> 2; else -> return Turn(s.copy(pending = Pending("level", raw, heard)), say = "한 자리와 두 자리 중 어떤 덧셈으로 할까요?") }
+                // 11/23(11-59): 덧셈이 아닌 알람은 덧셈 알람으로 바꾸며 난이도를 맞춘다(종류를 바꿀 때와 같은 대답)
+                if (xs.any { it.type != "question" } && lv in 1..2)
+                    return Turn(update(s, xs) { it.copy(type = "question", level = lv) }, say = "${obj(xs)} ${if (lv == 1) "한" else "두"} 자리 ${typeKo("question")} 알람으로 바꿨어요")
+                // 이미 그 난이도인데 더 어렵게·쉽게(up·down)라고 하면 전처럼 이미 끝이라고 알린다
+                if (c["level"] == "up" && lv == 2 && cur == 2 && xs.all { it.type == "question" }) return Turn(s, say = "이미 가장 어려운 두 자리 덧셈이에요")
+                if (c["level"] == "down" && lv == 1 && cur == 1 && xs.all { it.type == "question" }) return Turn(s, say = "이미 가장 쉬운 한 자리 덧셈이에요")
                 return Turn(update(s, xs) { it.copy(level = lv) }, say = "${lab(xs)} 문제를 ${if (lv == 1) "한 자리" else "두 자리"} 덧셈으로 바꿨어요")
             }
             "skip" -> {
@@ -1520,7 +1655,9 @@ class Brain(private val clock: () -> Long) {
                 else -> Turn(s.copy(pending = null), note = "물어보던 것을 끝내고 대답하지 않아요.")
             }
             "cancel" -> if (p != null) Turn(s.copy(pending = null), say = "그만둘게요") else if (s.moving) stopNow(s, "그만하라는 말로 멈췄어요.") else Turn(s, note = "그만둘 일이 없어요.")
-            "part" -> if (p?.kind == "part") rerun(s, heard, p.output.replace("part=none", "part=$v")) else if (p != null) reask(s, heard) ?: Turn(s, say = Rules.NOT_NOW) else Turn(s, say = "${if (v == "leg") "다리" else "머리"} 올릴까요, 내릴까요?")
+            // 11/26: "머리, 다리 중에 말해 주세요" 뒤 "머리"를 "어리"로 받아써 모델이 다리로 짐작했다. 부위 낱말이 없으면 짐작대로 움직이지 않고 다시 묻는다
+            "part" -> if (p?.kind == "part" && !KNOWN_PART.containsMatchIn(heard.replace(" ", ""))) Turn(s, say = "머리인가요, 다리인가요?", note = "부위 낱말이 들리지 않아 짐작대로 움직이지 않고 다시 물어요.")
+                else if (p?.kind == "part") rerun(s, heard, p.output.replace("part=none", "part=$v")) else if (p != null) reask(s, heard) ?: Turn(s, say = Rules.NOT_NOW) else Turn(s, say = "${if (v == "leg") "다리" else "머리"} 올릴까요, 내릴까요?")
             "ampm" -> when {
                 // 날짜 전체 건너뛰기를 묻는 중 "오전만": 그 날짜에서 대상만 좁혀 다시 묻는다(바로 실행하지 않음)
                 askingSkipAll(p) -> rerun(s, heard, setField(setField(p!!.output, "target_ampm", v), "confirm", "yes"))
@@ -1573,7 +1710,7 @@ class Brain(private val clock: () -> Long) {
                     if (fin.size == 2) Turn(s, say = "${Brain.sino(fin.min())}인지 ${Brain.sino(fin.max())}인지 헷갈려요. 끝에 요 없이 숫자만 말씀해 주세요.", note = "말끝이 애매해 두 값($fin)으로 들려 판정하지 않았어요.")
                     // 11/10 B7: 들은 말에서 읽은 수가 하나면 모델 숫자 대신 그 수로 판정한다(1B 모델의 수 조합 실수를 피함)
                     else if (fin.size != 1) Turn(s, say = "다시 한 번 말씀해 주세요. ${Brain.addQ(q.first, q.second)}", note = "마지막 답을 하나로 찾지 못해($fin, 모델 $v) 판정하지 않았어요.")
-                    else if (fin[0] == q.first + q.second) Turn(s.copy(ringing = null, question = null), say = "정답이에요. 좋은 아침이에요 알람을 끌게요")
+                    else if (fin[0] == q.first + q.second) Turn(s.copy(ringing = null, question = null), say = "정답이에요. 알람을 껐어요")
                     else Turn(s, say = "다시 생각해 보세요. ${Brain.addQ(q.first, q.second)}")
                 } else if (p?.kind == "part") reask(s, heard) ?: Turn(s, say = "어느 쪽을 맞출까요? 머리, 다리 중에 말해 주세요")
                 else Turn(s, say = Rules.NOT_NOW)
@@ -1581,6 +1718,8 @@ class Brain(private val clock: () -> Long) {
             "purpose" -> {
                 val pp = Purpose.of(v)
                 if (p != null && "purpose=none" in p.output) rerun(s, heard, p.output.replace("purpose=none", "purpose=$v"))
+                // 11/26: 묻던 게 없을 때 자세 이름만 말해도("독서 자세", "티비 자세") 요청으로 보고 바로 그 자세로 움직인다(모델이 대답 꼴로 내도 같게)
+                else if (pp != null && p == null) rerun(s, heard, "<maum_0>(command=call, purpose=$v, confirm=no)<maum_end>")
                 else if (pp != null) Turn(s.copy(pending = Pending("confirm", "<maum_0>(command=call, purpose=$v, confirm=no)<maum_end>", heard)), say = "${pp.ko} 자세로 바꿀까요?")
                 else Turn(s, say = Rules.NOT_NOW)
             }
@@ -1592,8 +1731,8 @@ class Brain(private val clock: () -> Long) {
             "bad" -> {
                 val undoOut = "<maum_0>(command=undo, confirm=no, part=none, destination=previous)<maum_end>"
                 when {
-                    s.moving -> { val t = stopNow(s, "불편하다는 말을 듣고 멈췄어요."); t.copy(state = t.state.copy(pending = Pending("confirm", undoOut, heard)), say = "멈췄어요. 직전 자세로 돌릴까요?") }
-                    s.undo != null -> Turn(s.copy(pending = Pending("confirm", undoOut, heard)), say = "직전 자세로 돌릴까요?")
+                    s.moving -> { val t = stopNow(s, "불편하다는 말을 듣고 멈췄어요."); t.copy(state = t.state.copy(pending = Pending("confirm", undoOut, heard)), say = "멈췄어요. 직전 ${backTo(s.undo?.first ?: s.moveStart)}로 돌릴까요?") }
+                    s.undo != null -> Turn(s.copy(pending = Pending("confirm", undoOut, heard)), say = "직전 ${backTo(s.undo.first)}로 돌릴까요?")
                     else -> Turn(s, say = "어떻게 바꿔 드릴까요?")
                 }
             }
@@ -1628,13 +1767,10 @@ class Brain(private val clock: () -> Long) {
         // 11/12: 듣고 있는지 묻는 말(17차 tell_listening). 대답 끝이 "말씀해 주세요."라 대답 뒤 8초 동안 부르는 말 없이 듣는다
         "tell_listening" -> Turn(s, say = Rules.LISTENING)
         "tell_name" -> Turn(s, say = "저는 ${s.call ?: s.name} 침대예요")   // 11/12: 이름은 상태의 설정값
-        "tell_capabilities" -> Turn(s, say = "저는 자세 바꾸기, 각도 조절, 자세 예약, 알람을 맞출 수 있어요. 자세한 건 스마트폰 잘자요 앱에서 볼 수 있어요")
+        "tell_capabilities" -> Turn(s, say = "저는 독서, 티비, 휴식, 잠 자세로 바꾸기와 각도 조절, 자세 예약, 알람 맞추기를 할 수 있어요. 자세한 건 스마트폰 잘자요 앱에서 볼 수 있어요")   // 11/26: 자세 종류를 물어도 이 대답이 나와 자세 이름을 넣음
         "repeat_last" -> Turn(s, say = s.lastSpeech.ifEmpty { "다시 말씀드릴 안내가 없어요" })
-        "tell_reason" -> Turn(s, say = when {
-            s.pending != null -> "바꿔도 될지 대답을 아직 못 들어서 기다리고 있었어요. 지금 바꿀까요?"
-            s.moving -> "지금 움직이고 있어요"
-            else -> "왜 그런지 확인하지 못했어요"
-        })
+        // 11/23(24차, 규칙표 11-66): 이유 묻기 대답은 셋. 예·아니요 질문 뒤 / 값 질문 뒤(같은 질문을 다시, 질문은 남김) / 그 밖 전부
+        "tell_reason" -> reasonTurn(s)
         "tell_alarms" -> if (c["date"] == "none" && c["days"] == "none" && UNKNOWN_DAY.containsMatchIn(heard)) {
             // 11/11 보드 시험: "어제·이번 주 알람"처럼 날짜를 말했는데 모델이 날짜를 비우면, 다른 날 알람을 읽지 않는다
             Turn(s, say = "말씀하신 날의 알람은 알려 드릴 수 없어요. 오늘이나 내일처럼 말씀해 주세요")
@@ -1646,9 +1782,14 @@ class Brain(private val clock: () -> Long) {
             // 11/10 R7: 종류를 말하면(덧셈 알람 몇 시였지) 그 종류 알람만. 날짜가 없으면 그 종류 알람이 있는 다음 날
             val type = c["target_type"].takeIf { it != "none" }
             val pool = if (type == null) s.alarms else s.alarms.filter { it.type == type }
-            val day = asked ?: (0..7).map { today.plusDays(it.toLong()) }.firstOrNull { d -> pool.any { it.ringsOn(d) && (d != today || d.atTime(it.time).isAfter(now())) } }
+            // 11/23(24차, 11-71): 요일만 말하면(금요일 알람) 가장 가까운 그 요일로 가서 그날 울리는 알람을 모두 읽는다
+            val days7 = (0..7).map { today.plusDays(it.toLong()) }
+            val day = asked ?: if (wantDays.isNotEmpty())
+                (days7.firstOrNull { d -> d.dayOfWeek in wantDays && pool.any { it.ringsOn(d) && (d != today || d.atTime(it.time).isAfter(now())) } }
+                    ?: days7.first { d -> d.dayOfWeek in wantDays && d != today })
+            else days7.firstOrNull { d -> pool.any { it.ringsOn(d) && (d != today || d.atTime(it.time).isAfter(now())) } }
             // 11/14 보드 시험: "지금 알람 뭐 있어"에 이미 지난 오늘 회차까지 읽었다. 날짜를 말하지 않았으면 오늘 남은 회차만
-            val xs = if (day == null) emptyList() else pool.filter { it.ringsOn(day) && (wantDays.isEmpty() || it.days.any { d -> d in wantDays }) &&
+            val xs = if (day == null) emptyList() else pool.filter { it.ringsOn(day) &&
                 (asked != null || day != today || day.atTime(it.time).isAfter(now())) }.sortedBy { it.time }
             Turn(s, say = when {
                 day == null && type != null -> "${typeKo(type)} 알람은 없어요"
@@ -1660,6 +1801,20 @@ class Brain(private val clock: () -> Long) {
             }).let { t -> if (xs.isEmpty()) t else t.copy(state = t.state.copy(listed = xs.take(3).map { it.id }, listedUntil = clock() + RECENT_MS)) }
         }
         else -> Turn(s, say = Rules.NOT_NOW)
+    }
+
+    /** 11/23(개선점 17): 울리는 중 "알람 꺼". 덧셈은 문제를 풀어야, 침대 이탈은 침대에서 나와야 꺼진다고 알린다.
+     * 기본 알람은 말로 끄는 알람이라 끈다(11/23 11-60 바로잡은 판). 계속 울리는 알람은 울리는 동안 말을 받지 않아 여기 오지 않지만, 오면 끄지 않는다 */
+    private fun ringingOff(s: BedState): Turn {
+        val r = s.ringing ?: return Turn(s, say = Rules.NOT_NOW)
+        val q = s.question
+        return when {
+            r.type == "question" && q != null -> Turn(s, say = "${Rules.MUST_SOLVE}. ${Brain.addQ(q.first, q.second)}")
+            r.type == "question" -> Turn(s, say = "${Rules.MUST_SOLVE}. 침대 버튼을 누르면 문제가 나와요")
+            r.type == "leave_bed" -> Turn(s, say = if (s.sensorOk) LEAVE_TO_OFF else "지금은 침대 센서가 연결되어 있지 않아서, 침대 버튼을 길게 눌러야 꺼져요")
+            r.type == "continuous" -> Turn(s, note = "계속 울리는 알람은 버튼으로만 꺼요.")
+            else -> Turn(s.copy(ringing = null, question = null), say = "알람을 껐어요")
+        }
     }
 
     // ---------- 알람 울리기(보드 앱이 매 순간 부른다) ----------
@@ -1702,14 +1857,14 @@ class Brain(private val clock: () -> Long) {
                 val q = (r.first + rnd.nextInt(r.last - r.first + 1)) to (r.first + rnd.nextInt(r.last - r.first + 1))
                 Turn(s.copy(question = q), say = "${Brain.addQ(q.first, q.second)}", note = "답을 맞히면 알람이 꺼져요.")
             }
-            "leave_bed" -> Turn(s, say = "침대에서 나오면 알람이 꺼져요", note = "버튼으로 잠깐 소리를 멈췄어요. 침대가 비어야 꺼져요.")
-            else -> Turn(s.copy(ringing = null), say = "좋은 아침이에요 알람을 끌게요")
+            "leave_bed" -> Turn(s, say = LEAVE_TO_OFF, note = "버튼으로 잠깐 소리를 멈췄어요. 침대가 비어야 꺼져요.")
+            else -> Turn(s.copy(ringing = null), say = "알람을 껐어요")
         }
     }
 
     /** 압력 센서: 침대가 비었다 */
     fun bedEmpty(s: BedState): Turn? =
-        if (s.ringing?.type == "leave_bed") Turn(s.copy(ringing = null), say = "좋은 아침이에요 알람을 끌게요") else null
+        if (s.ringing?.type == "leave_bed") Turn(s.copy(ringing = null), say = "알람을 껐어요") else null
 
     // ---------- 시각·말 만들기 ----------
     private fun hhmm(t: String) = t.take(2).toInt() * 60 + t.takeLast(2).toInt()
@@ -1730,9 +1885,73 @@ class Brain(private val clock: () -> Long) {
         if (c["date"] == "tomorrow" && d < 12 * 60) d += 24 * 60
         return d
     }
+    /** 11/23(24차, 규칙표 11-66): 이유 묻기 대답은 셋. 예·아니요 질문 뒤 / 값 질문 뒤(같은 질문을 다시, 질문은 남김) / 그 밖 전부 */
+    private fun reasonTurn(s: BedState): Turn {
+        val p = s.pending
+        val q = p?.let { it.asked.ifEmpty { it.question } } ?: ""
+        return when {
+            p != null && q.isNotEmpty() && Regex("어떤|몇|어느|얼마나|무엇|뭐로|언제").containsMatchIn(q) -> Turn(s, say = "말씀만으로는 정할 수 없어서 여쭤봤어요. $q")
+            p != null -> Turn(s, say = "바꿔도 될지 대답을 아직 못 들어서 기다리고 있었어요. 지금 바꿀까요?")
+            else -> Turn(s, say = "말씀하신 대로 했어요. 다르게 하시려면 다시 말해 주세요")
+        }
+    }
+
+    /** 11/23(24차): 걸린 예약에서 말한 값만 바꾼다. 앞당겨·늦춰는 있던 시각에서, 날짜만 말하면 있던 시각을 그 날짜로 옮긴다 */
+    private fun changeReservation(s: BedState, heard: String, c: Command, raw: String): Turn {
+        val r = s.reservation ?: return Turn(s, say = Rules.NO_RESERVATION)
+        val p = Purpose.of(c["purpose"])
+        val tt = c["time_type"]; val t = c["time"]
+        val name = r.desc()
+        if (t == "none" && tt in setOf("earlier", "later"))
+            return Turn(s.copy(pending = Pending("amount", raw, heard)), say = "$name 예약을 얼마나 ${if (tt == "earlier") "앞당길까요" else "늦출까요"}?")
+        // 새 시각(분): 시각을 말하지 않았으면 null
+        var cc = c
+        if (t == "none" && c["date"] != "none") {
+            if (c["date"] !in setOf("today", "tomorrow")) return Turn(s, say = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요")
+            val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.atMs), KST).toLocalTime()
+            cc = c.copy(kv = c.kv + ("time" to "%02d:%02d".format(at.hour, at.minute)) + ("ampm" to "none") + ("time_type" to "absolute"))
+            val h = at.hour; cc = cc.copy(kv = cc.kv + ("time" to "%02d:%02d".format(if (h % 12 == 0) 12 else h % 12, at.minute)) + ("ampm" to if (h < 12) "am" else "pm"))
+        }
+        val tc = cc["time"]
+        val newAt: Long? = when {
+            tc == "none" -> null
+            tt == "earlier" -> r.atMs - hhmm(tc) * 60_000L
+            tt == "later" -> r.atMs + hhmm(tc) * 60_000L
+            else -> {
+                if (cc["time_type"] != "relative" && cc["ampm"] == "none" && tc.take(2).toInt() in 1..12) {
+                    val guess = if (minutesFrom(cc.copy(kv = cc.kv + ("ampm" to "am")))!! <= minutesFrom(cc.copy(kv = cc.kv + ("ampm" to "pm")))!!) "am" else "pm"
+                    return Turn(s.copy(pending = Pending("ampm", setField(raw, "ampm", guess), heard)), say = "${ampmKo(guess)} ${clockKo(tc)}인가요?")
+                }
+                clock() + minutesFrom(cc)!! * 60_000L
+            }
+        }
+        if (newAt == null && p == null) return Turn(s, say = "현재 ${r.label} ${r.desc()} 예약이 걸려 있어요. 바꿀 자세나 시각을 말씀해 주세요")
+        if (newAt == null && p != null && !r.angleOnly && r.adjust == null && p == r.purpose) return Turn(s, say = "이미 ${r.label} ${r.desc()} 예약이에요")
+        val left = newAt?.let { ((it - clock()) / 60_000L).toInt() }
+        if (left != null && left < 1) return Turn(s, say = "이미 지난 시각이에요")
+        if (left != null && left > 24 * 60) return Turn(s, say = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요")
+        val label = when {
+            left == null -> r.label
+            tt == "relative" || tt == "earlier" || tt == "later" -> "${duration(left)} 뒤"
+            else -> clockKo(tc)
+        }
+        val moved = if (p != null) r.copy(purpose = p, target = s.memory[p] ?: Rules.DEFAULTS.getValue(p), angleOnly = false, adjust = null) else r
+        val nr = moved.copy(atMs = newAt ?: r.atMs, label = label)
+        val what = if (p == null) "" else if (p == Purpose.FLAT) "평평하게 바꾸는 " else "${p.ko} 자세 "
+        val say = when {
+            p != null && newAt == null -> "${r.label} ${r.desc()} 예약을 ${what}예약으로 바꿨어요"
+            p != null -> "기존 ${r.label} ${r.desc()} 예약 대신 ${label}에 ${if (p == Purpose.FLAT) "평평하게 하도록" else "${p.ko} 자세로 바꾸도록"} 예약했어요"
+            tt == "earlier" -> "${r.desc()} 예약을 ${duration(hhmm(tc))} 앞당겼어요"
+            tt == "later" -> "${r.desc()} 예약을 ${duration(hhmm(tc))} 늦췄어요"
+            else -> "${r.desc()} 예약을 ${ro(label)} 바꿨어요"   // 11/25: "네 시 삼십사 분로" → "분으로"
+        }
+        return Turn(s.copy(reservation = nr, pending = null), say = say)
+    }
     private fun timeLabel(c: Command, mins: Int) = if (c["time_type"] == "relative") "${duration(mins)} 뒤" else clockKo(c["time"])
 
     companion object {
+        /** 11/26: 멈출 자리 = 멈춘 각도를 1도 단위로(한계 안). 5도 제한을 풀어 그 자리에 선다 */
+        fun stopAt(at: Angles) = Angles(Math.round(at.head).toDouble().coerceIn(0.0, Rules.LIMIT.head), Math.round(at.leg).toDouble().coerceIn(0.0, Rules.LIMIT.leg))
         // 모델 입력 [상태]에 들어가는 값. 학습 자료와 글자 하나까지 같아야 한다
         const val STATUS_RINGING = "알람 울리는 중"
         const val STATUS_MOVING = "침대 움직이는 중"
@@ -1752,6 +1971,9 @@ class Brain(private val clock: () -> Long) {
         val ORDER_FRONT = Regex("^(전자|전자로|앞|앞에|앞엣|앞의|앞쪽|처음|처음에|첫번째|첫째|첫번|먼저|먼저말한|앞에말한|앞에꺼|앞에거)$PICK_TAIL$")
         // 11/17: "다 올려·다 내려"류(공백을 뺀 들은 말 전체와 맞춘다). p = 머리·다리를 둘 다 말함, v = 움직이는 말
         val UP_VERBS = setOf("올려", "세워", "일으켜", "높여")
+        // 11/26: 멈춘 뒤 이어 가는 말(공백을 뺀 들은 말 전체와 맞춘다). 숫자가 들어가면 맞지 않는다
+        val RESUME = Regex("^(침대)?(?<a>다시|마저|계속|이어서|이어|끝까지|하던거|하던대로)(끝까지)?(?<p>머리랑다리|머리와다리|다리랑머리|다리와머리|머리|다리)?(를|을|도|는|만)?(더|끝까지)?" +
+            "(?<v>올려|세워|일으켜|높여|내려|눕혀|펴|낮춰)(줘|줘요|주세요|줄래|봐|라|)$")
         /** 11/17 보드 시험: 받아쓰기가 말끝을 겹쳐 적은 것("다 올려려", "내려려 줘")을 하나로 */
         fun unstutter(t: String) = t.replace(Regex("(려|워|켜|춰|혀|펴)\\1+"), "$1")
         // 11/17: 숫자 두 개 + 올려·내려, "로" 없음(띄어 쓴 들은 말과 맞춘다). 숫자는 한 낱말이어야 한다("삼십이십"처럼 붙은 것은 해당 없음)
@@ -1782,10 +2004,10 @@ class Brain(private val clock: () -> Long) {
 
         // 11/19 보드에서 들음: 새 목소리가 "삼십도"를 "삼시도"로 읽었다. 학습 글은 늘 "삼십 도"처럼 숫자와 단위를 띄어 썼으므로,
         // 숫자 바로 뒤에 단위(도·분·초·단계·번·개)가 붙으면 한 칸 띄워 읽게 한다
-        // 학습 글과 같은 표기로 맞추는 것 두 가지도 함께: "TV"는 "티브이"로, 요일 사이 가운뎃점(수·금요일)은 띄어쓰기로
+        // 학습 글과 같은 표기로 맞추는 것 두 가지도 함께: "TV"는 "티비"로(11/23: 보드는 TV를 늘 "티비"로 말함), 요일 사이 가운뎃점(수·금요일)은 띄어쓰기로
         private val UNIT_AFTER_NUM = Regex("(\\d+)(?=도|분|초|단계|번|개|시간)")
         fun speakable(text: String): String {
-            val t = UNIT_AFTER_NUM.replace(text.replace("TV", "티브이").replace("·", " ")) { "${it.value} " }
+            val t = UNIT_AFTER_NUM.replace(text.replace("TV", "티비").replace("티브이", "티비").replace("텔레비전", "티비").replace("·", " ")) { "${it.value} " }
             return Regex("\\d+").replace(t) { m -> m.value.toIntOrNull()?.let { sino(it) } ?: m.value }
         }
 
@@ -1863,6 +2085,15 @@ class Brain(private val clock: () -> Long) {
         }
         /** 사용자가 마지막에 답으로 말한 수(11/03). 앞에서 말하고 고친 수는 버린다("육십 아니 육십이입니다" → 62).
          *  십·백·천 뒤 끝 '이'가 숫자 2인지 말끝인지 모르면 두 값을 돌려준다("육십이요" → 60, 62). 수가 없으면 빈 목록 */
+        // 침대에 없는 판(우리 침대는 머리·다리만 움직임). 23차 학습 P1 칸의 낱말과 맞춤(11/23): 좌판, 가운데·중간(판·부분·쪽 없이도),
+        // 엉덩이·궁둥이·엉치·골반(쪽·부분·판·받치는 데·닿는 판), 앉는 판·앉는 데·앉는 자리, 방석. 허리 쪽·허리 판은 등받이(머리)로 본다(11/23). "허리가 아파서"처럼 몸 상태로 말한 허리는 부위가 아님
+        // 11/23: 침대 판이 아닌 몸 낱말(복숭아뼈·복사뼈·옆구리·꼬리뼈)도 없는 판으로 본다. 허리는 KNOWN_PART(머리) 그대로
+        private val NO_SUCH_PANEL = Regex("좌판|가운데|중간|엉덩이|궁둥이|엉치|골반|앉는 ?(판|데|자리|부분|쪽)|방석|복숭아 ?뼈|복사 ?뼈|옆구리|꼬리 ?뼈")
+        /** 11/23(11-57): 없는 판 낱말을 들었을 때 따로 하는 안내 */
+        const val PANEL_UNKNOWN = "말씀하신 곳은 어느 부위인지 알 수 없어요. 머리, 다리 중에 말해 주세요"
+        private val KNOWN_PART = Regex("머리|등|상판|윗판|상체|윗몸|허리 ?(쪽|부분|판|받침|각도)|다리|발|하판|아랫판|하체|아랫몸|무릎|종아리|허벅지")
+        /** 11/21: 침대에 없는 판 이름만 말하고 머리·다리 쪽 말은 없음 */
+        fun noSuchPanel(heard: String) = NO_SUCH_PANEL.containsMatchIn(heard) && !KNOWN_PART.containsMatchIn(heard)
         fun finalAnswer(t: String): List<Int> {
             var ans = emptyList<Int>()
             for (w in t.split(' ').filter { it.isNotEmpty() }) {
@@ -1918,11 +2149,22 @@ class Brain(private val clock: () -> Long) {
         fun resvLabel(at: java.time.LocalDateTime, today: java.time.LocalDate): String =
             (if (at.toLocalDate().isAfter(today)) "내일 " else "") + (if (at.hour < 12) "오전 " else "오후 ") + clockKo("%02d:%02d".format(at.hour, at.minute))
         fun ampmKo(a: String) = mapOf("am" to "오전", "pm" to "오후", "dawn" to "새벽", "morning" to "아침")[a] ?: ""
-        fun typeKo(t: String) = mapOf("basic" to "기본", "leave_bed" to "침대에서 나와야 꺼지는", "question" to "문제를 풀어야 꺼지는")[t] ?: "기본"
+        fun typeKo(t: String) = mapOf("basic" to "기본", "leave_bed" to "침대에서 나와야 꺼지는", "question" to "문제를 풀어야 꺼지는", "continuous" to "계속 울리는")[t] ?: "기본"   // 11/23(11-63): continuous는 "계속 울리는 알람"
+        /** 11/23(11-59): 들은 말 속 덧셈 난이도. 한 자리(한자리·한 자릿수·쉬운·쉽게·간단한·만만한) = 1,
+         *  두 자리(두자리·두 자릿수·어려운·어렵게·까다로운·머리 쓰는) = 2. 여럿이면 마지막 말, 없으면 null */
+        fun heardLevel(heard: String): Int? = LEVEL_WORD.findAll(heard).lastOrNull()?.let { if (it.groups["one"] != null) 1 else 2 }
+        private val LEVEL_WORD = Regex("(?<one>한 ?자[리릿]|쉬운|쉽게|간단한|만만한)|(?<two>두 ?자[리릿]|어려운|어렵게|까다로운|머리 ?쓰는)")
+        /** 11/23(11-60 바로잡은 판·11-63): 알람이 10초 울리고 5초 쉬기를 되풀이하는지. 기본·덧셈·침대 이탈은 모든 침대에서 쉬며 울리고(쉬는 동안 말을 받음),
+         *  계속 울리는 알람(continuous)만 쉬지 않는다(버튼으로만 끔) */
+        fun ringPauses(type: String): Boolean = type != "continuous"
+        /** 11/23(11-63): 버튼 없는 침대에서 계속 울리는 알람을 맞추거나 바꾸려 할 때 */
+        const val NO_BUTTON = "버튼이 없는 침대에서는 할 수 없는 요청이에요"
         /** 검사를 이미 통과한 출력을 다시 읽는다(물어 둔 일을 실행할 때) */
         const val RECENT_MS = 10_000L
+        const val PAST_TIME = "이미 지난 시각이에요"   // 11/23(11-61)
+        const val LEAVE_TO_OFF = "침대에서 나오면 알람이 꺼져요"
         const val SKIP_ASK_MS = 20_000L   // "어떤 알람을 건너뛸까요?" 뒤 다음 한 마디를 그 대답으로 보는 시간
-        const val RESERVE_LIMIT = "자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요"
+        const val RESERVE_LIMIT = "자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요"
         // 11/13: "하루하고도 세 시간 뒤", "이틀 뒤", "삼 일 후"처럼 하루가 넘는 뒤를 말한 것. "하루 종일", "하루만", "십일 분 뒤", "오후"는 아니다
         val DAY_AFTER = Regex("(?:하루|이틀|사흘|나흘|며칠|(?:\\d+|[일이삼사오육칠팔구십]+) ?일(?! ?(?:분|시간|초|도|[일이삼사오육칠팔구십])))(?! ?종일)(?! ?만).*(?:뒤|(?<!오)후|있다)")
         val RESERVE_COMMANDS = setOf("reserve", "reserve_angles", "reserve_adjust", "change_reserve", "change_reserve_purpose", "cancel_reserve", "reserve_undo")

@@ -7,6 +7,7 @@ import { RippleButton } from '@/components/RippleButton'
 import { Spinner } from '@/components/Spinner'
 import { TimeWheels } from '@/components/TimeWheels'
 import { clockLabel } from '@/features/alarm/alarm'
+import { LIMIT } from '@/features/pose/poseStore'
 import { color, font, radius, space } from '@/theme/tokens'
 
 import { POSE_NAMES, POSE_ORDER, quickDraft, type Resv, type ResvDraft, resvDraft } from './resv'
@@ -77,6 +78,38 @@ export function ResvSheet({ open, item, onClose, onSave, wait = null, onRetry, o
           </RippleButton>
         </View>
       }
+      footer={
+        <>
+      {/* savenote · 답이 없을 때 안내 */}
+      {failed && <Text style={styles.saveNote}>연결이 원활하지 않아요. 다시 시도해 주세요</Text>}
+
+      {/* actions · 버튼 묶음 */}
+      <View style={styles.actions}>
+        {/* action · 시트 버튼: "오후 11시 10분에 잠 자세로". 저장 중에는 돌아가는 표시와 "저장 중…", 답이 없으면 "다시 시도" */}
+        <RippleButton
+          style={styles.action}
+          rippleColor={color['on-ink']}
+          onPress={failed ? onRetry : () => onSave(draft)}
+          disabled={saving}
+          accessibilityState={{ busy: saving, disabled: saving }}
+        >
+          {saving && <Spinner color={color['on-ink']} />}
+          {!locked && (
+            <Image source={require('../../../assets/icons/check.svg')} style={[styles.icon22, styles.checkIcon]} />
+          )}
+          <Text style={styles.actionText}>
+            {saving ? '저장 중…' : failed ? '다시 시도' : draft.purpose === 'angle' ? `${clockLabel(draft.time)}에 머리 ${draft.head}° 다리 ${draft.leg}°로` : `${clockLabel(draft.time)}에 ${POSE_NAMES[draft.purpose]} 자세로`}
+          </Text>
+        </RippleButton>
+        {/* 취소: 기다리기를 그만두고 창을 닫는다 */}
+        {failed && (
+          <RippleButton style={[styles.action, styles.actionGray]} rippleColor={color.fg} onPress={onCancelWait}>
+            <Text style={[styles.actionText, styles.actionGrayText]}>취소</Text>
+          </RippleButton>
+        )}
+      </View>
+        </>
+      }
     >
       {/* 바꿀 자세 */}
       <View style={[styles.part, locked && styles.locked]} pointerEvents={locked ? 'none' : 'auto'}>
@@ -97,7 +130,38 @@ export function ResvSheet({ open, item, onClose, onSave, wait = null, onRetry, o
               </RippleButton>
             )
           })}
+          {/* 11/26: 각도로 예약 */}
+          <RippleButton
+            role="radio"
+            style={[styles.chip, draft.purpose === 'angle' && styles.chipOn]}
+            rippleColor={draft.purpose === 'angle' ? color['on-ink'] : color.fg}
+            accessibilityState={{ checked: draft.purpose === 'angle' }}
+            onPress={() => setDraft((d) => ({ ...d, purpose: 'angle' }))}
+          >
+            <Text style={[styles.chipText, draft.purpose === 'angle' && styles.chipTextOn]}>각도</Text>
+          </RippleButton>
         </View>
+        {draft.purpose === 'angle' && (
+          <View style={styles.angles}>
+            {(['head', 'leg'] as const).map((k) => {
+              const max = k === 'head' ? LIMIT.head : LIMIT.foot
+              const v = draft[k]
+              const step = (by: number) => setDraft((d) => ({ ...d, [k]: Math.max(0, Math.min(max, d[k] + by)) }))
+              return (
+                <View key={k} style={styles.angleRow}>
+                  <Text style={styles.angleName}>{k === 'head' ? '머리' : '다리'}</Text>
+                  <RippleButton style={[styles.stepBtn, v <= 0 && styles.locked]} onPress={() => step(-5)} disabled={v <= 0} accessibilityLabel={`${k === 'head' ? '머리' : '다리'} 5도 내리기`}>
+                    <Text style={styles.stepText}>−</Text>
+                  </RippleButton>
+                  <Text style={styles.angleVal}>{v}°</Text>
+                  <RippleButton style={[styles.stepBtn, v >= max && styles.locked]} onPress={() => step(5)} disabled={v >= max} accessibilityLabel={`${k === 'head' ? '머리' : '다리'} 5도 올리기`}>
+                    <Text style={styles.stepText}>+</Text>
+                  </RippleButton>
+                </View>
+              )
+            })}
+          </View>
+        )}
       </View>
 
       {/* quick · 빠른 버튼 */}
@@ -125,34 +189,6 @@ export function ResvSheet({ open, item, onClose, onSave, wait = null, onRetry, o
         <TimeWheels value={draft.time} onChange={turn} disabled={locked} />
       </View>
 
-      {/* savenote · 답이 없을 때 안내 */}
-      {failed && <Text style={styles.saveNote}>연결이 원활하지 않아요. 다시 시도해 주세요</Text>}
-
-      {/* actions · 버튼 묶음 */}
-      <View style={styles.actions}>
-        {/* action · 시트 버튼: "오후 11시 10분에 잠 자세로". 저장 중에는 돌아가는 표시와 "저장 중…", 답이 없으면 "다시 시도" */}
-        <RippleButton
-          style={styles.action}
-          rippleColor={color['on-ink']}
-          onPress={failed ? onRetry : () => onSave(draft)}
-          disabled={saving}
-          accessibilityState={{ busy: saving, disabled: saving }}
-        >
-          {saving && <Spinner color={color['on-ink']} />}
-          {!locked && (
-            <Image source={require('../../../assets/icons/check.svg')} style={[styles.icon22, styles.checkIcon]} />
-          )}
-          <Text style={styles.actionText}>
-            {saving ? '저장 중…' : failed ? '다시 시도' : `${clockLabel(draft.time)}에 ${POSE_NAMES[draft.purpose]} 자세로`}
-          </Text>
-        </RippleButton>
-        {/* 취소: 기다리기를 그만두고 창을 닫는다 */}
-        {failed && (
-          <RippleButton style={[styles.action, styles.actionGray]} rippleColor={color.fg} onPress={onCancelWait}>
-            <Text style={[styles.actionText, styles.actionGrayText]}>취소</Text>
-          </RippleButton>
-        )}
-      </View>
     </BottomSheet>
   )
 }
@@ -175,6 +211,12 @@ const styles = StyleSheet.create({
   part: { gap: space[6] },
   label: { fontFamily: font.bold, fontSize: 15, color: color['fg-2'] },
   purpose: { flexDirection: 'row', gap: space[6] },
+  angles: { gap: space[6], marginTop: space[4] },
+  angleRow: { flexDirection: 'row', alignItems: 'center', gap: space[8], paddingHorizontal: space[4] },
+  angleName: { flex: 1, fontFamily: font.bold, fontSize: 17, color: color.fg },
+  angleVal: { width: 64, textAlign: 'center', fontFamily: font.bold, fontSize: 22, color: color.fg, fontVariant: ['tabular-nums'] },
+  stepBtn: { width: 52, height: 44, borderRadius: radius[16], backgroundColor: color.inset, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontFamily: font.bold, fontSize: 24, lineHeight: 28, color: color.fg },
   quick: { flexDirection: 'row', gap: space[8] },
   chip: {
     flex: 1,

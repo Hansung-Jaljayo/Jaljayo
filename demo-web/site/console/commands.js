@@ -1,5 +1,5 @@
 // 시연용 예시: 사용자가 하는 말과 22차 모델이 내야 하는 출력(규격 v09).
-// 대표 장면은 22차 6에폭이 같은 원문을 낸 채점 기록이 있는 것(11/16 확인). 5번은 6번을 보이기 위한 준비 단계
+// 대표 장면은 22차 6에폭이 같은 원문을 낸 채점 기록이 있는 것(11/16). 5번은 6번을 보이기 위한 준비 단계
 // 원본: ward-1115/preview/gen_commands.py 로 가정용 commands.js 와 병상용 commands.ts 를 같이 만든다
 export const SCENES = [
   { group: '바로 움직이기', heard: '등을 사십 도로 맞춰 줘', output: '<maum_0>(command=adjust, part=head, direction=none, amount=40, amount_type=target, confirm=no)<maum_end>', hint: '' },

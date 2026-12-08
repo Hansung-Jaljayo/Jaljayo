@@ -1,6 +1,6 @@
-import {initConsole} from './console/controller.js?v=bartarget';
-import {initBoardLink} from './board-link.js?v=2';
-import {initPressure} from './pressure.js?v=1';
+import {initConsole} from './console/controller.js?v=panel';
+import {initBoardLink} from './board-link.js?v=3';
+import {initPressure} from './pressure.js?v=5';
 import {Water} from 'three/addons/objects/Water.js';
 let riverWater,parkTick=null;
 import {addPark} from './park.js?v=28';
@@ -22,7 +22,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidt
 renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=0.92;renderer.outputColorSpace=T.SRGBColorSpace;
 const camera=new T.PerspectiveCamera(51,innerWidth/innerHeight,.04,3200);
-const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=.5;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.53;
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=.5;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.53;window.__homeCam={camera,controls,scene};
 const views={river:[[0,1.55,3.85],[.35,1.32,10.8]],bedfront:[[.67431,1.43684,-2.19943],[2.1093,.9312,2.56346]],bedside:[[2.45,.95,-1.9],[1.55,.8,3]],entry:[[1.75,1.52,-3.72],[-3.5,.95,1.8]],window:[[-3.1,1.45,-3.6],[3.5,.9,1.8]]};
 function view(name){const v=views[name]||views.bedside;camera.position.set(...v[0]);controls.target.set(...v[1]);controls.update();document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)));}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view(b.dataset.view);history.replaceState(null,'','#'+b.dataset.view)});view(location.hash.slice(1)||'bedfront');

@@ -1,0 +1,23 @@
+# 9t(11/08): 9r-ans와 데이터(v0.9-round9t-1108, 30,513줄)와 걸음 수만 다르다. 출발은 Instruct(R3 평균에 넣을 수 있게 같은 출발점).
+# 걸음 수: 30,513 / 32 = 954묶음, 2묶음씩 바퀴당 477걸음, 8바퀴 3,816. 11/08 속도 개선: 32개씩 2번(8×8 대신), 계산 다시 하기(gradient checkpointing) 끔. 64×1은 메모리 부족(6걸음에서 멈춤). 걸음당 문장 수 64 같음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9t-1108
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 3816
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

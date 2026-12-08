@@ -774,24 +774,55 @@ export function AdminPasswordChange({ onDone, onCancel }: { onDone: () => void; 
 }
 
 // 병원용 밤 시간(환자 앱): 병원 관리에서 정한 값을 보여 주기만 한다
+// 11/26 "글자 보이는 게 별로": 긴 한 문단이 침대 이름 중간에서 줄이 갈렸다. 시간은 큰 카드로 따로 보이고, 문장은 짧게 나눈다
 export function NightInfo({ onOk }: { onOk: () => void }) {
   const bed = useBedInfo()
   const w = bed.ward ?? wardDefault()
   const n = w.night
-  const lead = n.on
-    ? `${clockLabel(n.from)}부터 다음 날 ${clockLabel(n.to)}까지는 '${w.name} 침대'라고 불러도 대답하지 않아요. ${
-        bed.hasButton ? '이 시간에도 침대 버튼을 누르면 말할 수 있어요.' : '이 침대는 버튼이 없어 이 시간에는 말로 움직일 수 없어요.'
-      }`
-    : `밤에도 '${w.name} 침대'라고 부르면 대답해요. 대답 소리는 밤에 작게 나와요.`
+  const name = `'${w.name}\u00A0침대'`
+  const lead = n.on ? `이 시간에는 ${name}라고 불러도 대답하지 않아요.` : `밤에도 ${name}라고 부르면 대답해요.`
   return (
     <ObScreen title="밤 시간" lead={lead} primary={{ label: '확인', onPress: onOk }}>
-      {!bed.clockOk && (
-        <Ko style={obStyles.note}>지금은 침대가 시각을 몰라 밤 시간을 적용하지 않고 있어요. 침대와 연결되면 다시 적용해요.</Ko>
+      {n.on && (
+        <View style={[obStyles.card, nightStyles.card]}>
+          <View style={nightStyles.row}>
+            <Text style={nightStyles.label}>시작</Text>
+            <Text style={nightStyles.time}>{clockLabel(n.from)}</Text>
+          </View>
+          <View style={nightStyles.line} />
+          <View style={nightStyles.row}>
+            <Text style={nightStyles.label}>끝</Text>
+            <Text style={nightStyles.time}>
+              <Text style={nightStyles.next}>다음 날 </Text>
+              {clockLabel(n.to)}
+            </Text>
+          </View>
+        </View>
       )}
-      <Ko style={obStyles.note}>병원에서 정한 설정이에요. 바꾸려면 병원 직원에게 말씀해 주세요.</Ko>
+      <Ko style={obStyles.note}>
+        {n.on
+          ? bed.hasButton
+            ? '이 시간에도 침대 버튼을 누르면 말할 수 있어요.'
+            : '이 침대는 버튼이 없어, 이 시간에는 말로 움직일 수 없어요.'
+          : '대답 소리는 밤에 작게 나와요.'}
+      </Ko>
+      {!bed.clockOk && (
+        <Ko style={obStyles.noteBad}>지금은 침대가 시각을 몰라 밤 시간을 적용하지 않고 있어요. 침대와 연결되면 다시 적용해요.</Ko>
+      )}
+      <Ko style={nightStyles.foot}>병원에서 정한 설정이에요. 바꾸려면 병원 직원에게 말씀해 주세요.</Ko>
     </ObScreen>
   )
 }
+
+const nightStyles = StyleSheet.create({
+  card: { paddingHorizontal: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 18 },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: color.line },
+  label: { fontFamily: font.semiBold, fontSize: 16, color: color.muted },
+  time: { fontFamily: font.bold, fontSize: 24, color: color.fg, fontVariant: ['tabular-nums'] },
+  next: { fontFamily: font.semiBold, fontSize: 16, color: color.muted },
+  foot: { fontFamily: font.medium, fontSize: 14, lineHeight: 21, color: color.muted },
+})
 
 const SHADOW = '0px 1px 2px 0px rgba(52, 39, 36, 0.06), 0px 12px 32px -8px rgba(52, 39, 36, 0.16)'
 

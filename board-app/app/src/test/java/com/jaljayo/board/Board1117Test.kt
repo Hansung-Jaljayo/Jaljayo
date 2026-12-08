@@ -36,12 +36,9 @@ class Board1117Test {
     }
 
     @Test fun prevReplyOnePartOnly() {
-        val up = brain.allUpDown(mid, "다 올려", "머리를 10도 올렸어요")!!
-        assertEquals(Angles(Rules.LIMIT.head, 20.0), up.state.target)
-        val down = brain.allUpDown(mid, "다 내려", "다리를 10도 내렸어요")!!
-        assertEquals(Angles(30.0, 0.0), down.state.target)
-        assertEquals("다리를 끝까지 내렸어요", down.state.after)
-        // 두 부위를 말한 대답 뒤나, 머리·다리를 둘 다 말하면 둘 다
+        // 11/25: "다 올려·다 내려"는 앞 대답이 한 부위 이야기여도 늘 머리와 다리 둘 다(11-41을 바꿈)
+        assertEquals(Rules.LIMIT, brain.allUpDown(mid, "다 올려", "머리를 10도 올렸어요")!!.state.target)
+        assertEquals(Angles(0.0, 0.0), brain.allUpDown(mid, "다 내려", "다리를 10도 내렸어요")!!.state.target)
         assertEquals(Angles(0.0, 0.0), brain.allUpDown(mid, "다 내려", "머리와 다리를 올렸어요")!!.state.target)
         assertEquals(Rules.LIMIT, brain.allUpDown(mid, "머리랑 다리 다 올려", "머리를 10도 올렸어요")!!.state.target)
     }

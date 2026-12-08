@@ -16,7 +16,7 @@ import java.time.LocalDateTime
 // [앞 질문]이 있는 문장은 그 질문을 만든 대기 상태를 되살리지 못해 대기 없이 넣는다(그 대답 일부는 빠질 수 있음).
 // 결과: ~/aihub/work/replies/all_replies.tsv (대답 \t 나온 횟수)
 class ReplyCountTest {
-    private val data = File("../../ai/data/datasets/v0.9-round22/train.jsonl")
+    private val data = File(System.getProperty("user.home") + "/Jaljayo/ai/data/datasets/v0.9-round22/train.jsonl")
     private val spec = Spec(File("src/main/assets/spec_v09.json").readText())
     private val t0 = LocalDateTime.of(2026, 11, 16, 15, 0).atZone(KST).toInstant().toEpochMilli()
     private var nowMs = t0

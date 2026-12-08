@@ -44,13 +44,14 @@ export function shiftResv(it: Resv, by: number, now = nowMinutes()): Resv | null
 }
 
 // 자세 예약 창에서 고르는 값. off가 없으면(바퀴로만 고름) 저장할 때 오늘·내일을 정한다
-export type ResvDraft = { time: number; off: number | null; purpose: PoseKey }
+// 11/26: 자세 이름 말고 각도로도 예약한다(purpose 'angle' + head·leg). 보드는 purpose 없는 예약을 각도 예약으로 받는다(AppApi resv-save)
+export type ResvDraft = { time: number; off: number | null; purpose: PoseKey | 'angle'; head: number; leg: number }
 
 // 창을 열 때: 예약이 있으면 그 값, 없으면 30분 뒤를 5분 단위로 내린 시각에 잠 자세
 export const resvDraft = (it: Resv | null, now = nowMinutes()): ResvDraft =>
   it
-    ? { time: it.time, off: it.off, purpose: it.purpose ?? 'sleep' }
-    : { time: (now + 30 - ((now + 30) % 5)) % 1440, off: null, purpose: 'sleep' }
+    ? { time: it.time, off: it.off, purpose: it.purpose ?? 'angle', head: it.head, leg: it.leg }
+    : { time: (now + 30 - ((now + 30) % 5)) % 1440, off: null, purpose: 'sleep', head: 30, leg: 15 }
 
 // 빠른 버튼: 지금부터 n분 뒤(날짜도 함께 정한다)
 export const quickDraft = (d: ResvDraft, mins: number, now = nowMinutes()): ResvDraft => {
@@ -64,6 +65,7 @@ export function resvFromDraft(d: ResvDraft, old: Resv | null, now = nowMinutes()
   const off = d.off ?? (d.time > now ? 0 : 1)
   const abs = off * 1440 + d.time
   if (abs <= now || abs > now + 1440) return null
+  if (d.purpose === 'angle') return { time: d.time, off, purpose: null, head: Math.round(d.head), leg: Math.round(d.leg) }
   // 자세 탭과 같은 각도(저장한 기본 각도 → 지난번 → 처음 각도)
   const v = resolvePoseKey(d.purpose)
   const angles = old && old.purpose === d.purpose ? { head: old.head, leg: old.leg } : { head: v.head, leg: v.foot }

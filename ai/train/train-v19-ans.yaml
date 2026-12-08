@@ -1,0 +1,23 @@
+# 19차(11/13): 18차와 같은 설정(손실은 정답 줄만, seed 777), 데이터 v0.9-round19-1113. 18차 학습 자료에서 정답 17줄 고침(잠 예약 15줄 flat → sleep, 다음 주 수요일 예약 2줄 → reservation_time_exceeded)·물음표 1개 지움. 새 학습 문장 없음. 개발은 924 + 새 명령 새 문장.
+# 걸음 수: manifest steps_8_epochs. --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round19-1113
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 6152
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-84-2026-11-12
+loss_target: answer

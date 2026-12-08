@@ -1,0 +1,29 @@
+# 9i(11/05): 9h-ans(train-v09-9h-ans.yaml)와 시작 모델·학습률·바퀴 수·묶음 크기·seed·길이 제한·손실 대상(정답 줄만)이 같고, 데이터와 걸음 수만 다르다.
+# 데이터 v0.9-round9i-1105: 9h(16,128)에 9h 남은 오답 표에서 뽑은 뜻 경계 보강 72개를 넣고 같은 갈래 반복 62개를 뺀 16,138줄. 학습 지문 830a530a, train_text 3cf293ca, dev_text 28803539(9g·9h와 같은 개발 800).
+# 걸음 수: 16,138 / 8 = 2,018묶음(마지막 묶음 2줄). transformers 4.47.1 Trainer는 덜 찬 묶음도 쓰고 바퀴 끝 남은 2묶음으로 한 걸음 더 가서 바퀴당 253걸음, 8바퀴 2,024.
+#   max_steps 2,016이면 8번째 바퀴가 8걸음 남은 채 끝난다. 화면의 에폭 숫자는 252걸음 기준이라 8을 조금 넘게 표시된다.
+#   바퀴마다 마지막 한 걸음은 10문장으로 계산한다(9h에는 없던 차이).
+# 9h와의 차이: 데이터 구성(72 넣고 62 뺌)·총수(16,128→16,138)·실제 걸음 수(2,016→2,024)·바퀴 끝 덜 찬 걸음. 데이터만 바꾼 통제 비교가 아니다.
+# 개발 오답을 보고 조건을 정했으므로 개발 점수 향상은 독립 평가 성능이 아니다.
+# 서버에는 학습 코드, ai/spec(v09 포함), ai/train/templates/, ai/data/scripts/build_train_text.py, 이 데이터 폴더의 train_text.jsonl·dev_text.jsonl·manifest.json만 전달.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round9i-1105
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 2024
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

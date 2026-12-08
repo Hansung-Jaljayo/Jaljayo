@@ -1,0 +1,23 @@
+# 9s(11/08): R3 평균 모델(bf16 저장본)에서 이어 학습. 자료 v0.9-round9s-cont-1108(보강 150 x2 + 복습 2,700 = 3,000줄).
+# 걸음 수: 3,000 / 8 = 375묶음, 바퀴당 47걸음, 3바퀴 141. 학습률은 처음 학습(5e-5)의 1/5.
+model: ai/train/runs/v09-R3-avg
+dataset: ai/data/datasets/v0.9-round9s-cont-1108
+learning_rate: 1.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.05
+num_train_epochs: 3
+max_steps: 141
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 8
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-80-2026-11-04
+loss_target: answer

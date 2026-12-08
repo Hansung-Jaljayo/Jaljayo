@@ -35,12 +35,12 @@ export function initConsole({current,target}){
  SCENES.forEach((c,i)=>{const b=document.createElement('button');b.className='scene';
   b.innerHTML=`<span class="scene-no">${i+1}</span><span class="scene-text"><small></small></span>`;
   b.querySelector('small').textContent=c.group+(c.hint?' · '+c.hint:'');b.querySelector('.scene-text').append(c.heard);
-  b.onclick=()=>say(c.heard,c.output);scenes.append(b)});
+  b.dataset.heard=c.heard;b.onclick=()=>say(c.heard,c.output);scenes.append(b)});
  const more=document.createElement('details');more.className='more';more.innerHTML='<summary>예시 더 보기</summary>';
  for(const group of GROUPS){
   const section=document.createElement('section'),heading=document.createElement('h2');
   heading.textContent=group.title;section.append(heading);
-  for(const c of group.items){const button=document.createElement('button');button.textContent=c.heard;button.onclick=()=>say(c.heard,c.output);section.append(button);}
+  for(const c of group.items){const button=document.createElement('button');button.textContent=c.heard;button.dataset.heard=c.heard;button.onclick=()=>say(c.heard,c.output);section.append(button);}
   more.append(section);
  }
  $('talk-items').append(scenes,more);

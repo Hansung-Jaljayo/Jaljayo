@@ -90,8 +90,8 @@ class PromptTest {
 
     @Test fun postureQuestion() {
         val t = say(BedState(), "이 자세 저장해", "<maum_0>(command=set_default, purpose=none, confirm=no)<maum_end>")
-        assertEquals("어느 자세로 저장할까요? 독서, TV, 휴식, 잠 중에 말해 주세요", t.say)
-        assertEquals("${head}[앞 질문] ${t.say} [말] 독서 Response:", prompt(t.state, "독서"))
+        assertEquals("어느 자세로 저장할까요? 독서, 티비, 휴식, 잠 중에 말해 주세요", t.say)   // 11/23: TV는 티비로
+        assertEquals("${head}[앞 질문] ${t.say.replace("티비", "TV")} [말] 독서 Response:", prompt(t.state, "독서"))   // 11/23: 모델 입력의 앞 질문은 학습 글 표기(TV)
         // 이름을 받으면 저장 확인을 새로 묻고, 앞 질문도 그 문장으로 바뀐다
         val y = say(t.state, "독서", "<maum_2>(type=purpose, value=read)<maum_end>")
         assertEquals("지금 자세를 독서 기본 자세로 저장할까요?", y.say)

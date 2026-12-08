@@ -1,0 +1,23 @@
+# 17차(11/11): 16차와 같은 설정(손실은 정답 줄만), 데이터 v0.9-round17-1111. 16차 학습 자료 + 보드 시험 뒤 채우기(규칙표 9절).
+# 걸음 수: manifest steps_8_epochs. --resume 쓰지 않음.
+model: ai/train/models/instruct
+dataset: ai/data/datasets/v0.9-round17-1111
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 5896
+per_device_train_batch_size: 32
+gradient_accumulation_steps: 2
+precision: fp16
+max_seq_len: 2048
+require_no_cut: true
+seed: 777
+gradient_checkpointing: false
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.9
+schema_revision: decisions-83-2026-11-11
+loss_target: answer

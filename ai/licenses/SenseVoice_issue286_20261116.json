@@ -1,0 +1,102 @@
+{
+  "url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286",
+  "repository_url": "https://api.github.com/repos/QwenAudio/SenseVoice",
+  "labels_url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286/labels{/name}",
+  "comments_url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286/comments",
+  "events_url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286/events",
+  "html_url": "https://github.com/QwenAudio/SenseVoice/issues/286",
+  "id": 4171094713,
+  "node_id": "I_kwDOMRSKIc74ndq5",
+  "number": 286,
+  "title": "commercial use clarification for sensevoicesmall in paid desktop software",
+  "user": {
+    "login": "Yingfeng617048",
+    "id": 142649123,
+    "node_id": "U_kgDOCICnIw",
+    "avatar_url": "https://avatars.githubusercontent.com/u/142649123?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/Yingfeng617048",
+    "html_url": "https://github.com/Yingfeng617048",
+    "followers_url": "https://api.github.com/users/Yingfeng617048/followers",
+    "following_url": "https://api.github.com/users/Yingfeng617048/following{/other_user}",
+    "gists_url": "https://api.github.com/users/Yingfeng617048/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/Yingfeng617048/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/Yingfeng617048/subscriptions",
+    "organizations_url": "https://api.github.com/users/Yingfeng617048/orgs",
+    "repos_url": "https://api.github.com/users/Yingfeng617048/repos",
+    "events_url": "https://api.github.com/users/Yingfeng617048/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/Yingfeng617048/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "labels": [
+
+  ],
+  "state": "closed",
+  "locked": false,
+  "assignees": [
+
+  ],
+  "milestone": null,
+  "comments": 1,
+  "created_at": "2026-03-30T14:12:38Z",
+  "updated_at": "2026-05-20T05:14:07Z",
+  "closed_at": "2026-05-20T05:14:07Z",
+  "assignee": null,
+  "author_association": "NONE",
+  "issue_field_values": [
+
+  ],
+  "type": null,
+  "active_lock_reason": null,
+  "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+  },
+  "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+  },
+  "body": "hello,\n\ni am developing a windows desktop video editing tool for chinese speech transcription and rough-cut editing.\ni would like to integrate `sensevoicesmall` as the local speech recognition engine.\n\nmy intended use case is:\n\n1. the software is a locally deployed desktop application;\n2. users pay for the software license / product;\n3. audio and video data are processed locally on the user’s device or on our own controlled server;\n4. we do not resell the model itself as a standalone product;\n5. we would keep all required copyright notices, license texts, and attribution information.\n\nbefore using `sensevoicesmall` in a commercial product, i would like to confirm the licensing scope clearly.\n\ncould you please confirm the following:\n\n1. is `sensevoicesmall` allowed to be used in a paid commercial desktop software product?\n2. is local deployment for end users allowed in such a commercial scenario?\n3. is bundling the model with a paid software installer permitted?\n4. are there any additional restrictions on commercial distribution, paid licensing, or software sales?\n5. which exact license / model license / terms should be followed for the model weights?\n6. if the code license and model-weight license are different, which document should be treated as the governing license for commercial use?\n\nif possible, please provide the official license reference or a written clarification that we can keep for compliance review.\n\na reply in this github issue is sufficient for our internal compliance record.\n\nthank you very much.",
+  "closed_by": {
+    "login": "LauraGPT",
+    "id": 18321252,
+    "node_id": "MDQ6VXNlcjE4MzIxMjUy",
+    "avatar_url": "https://avatars.githubusercontent.com/u/18321252?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/LauraGPT",
+    "html_url": "https://github.com/LauraGPT",
+    "followers_url": "https://api.github.com/users/LauraGPT/followers",
+    "following_url": "https://api.github.com/users/LauraGPT/following{/other_user}",
+    "gists_url": "https://api.github.com/users/LauraGPT/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/LauraGPT/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/LauraGPT/subscriptions",
+    "organizations_url": "https://api.github.com/users/LauraGPT/orgs",
+    "repos_url": "https://api.github.com/users/LauraGPT/repos",
+    "events_url": "https://api.github.com/users/LauraGPT/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/LauraGPT/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "reactions": {
+    "url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+  },
+  "timeline_url": "https://api.github.com/repos/QwenAudio/SenseVoice/issues/286/timeline",
+  "performed_via_github_app": null,
+  "state_reason": "completed",
+  "pinned_comment": null
+}

@@ -30,8 +30,8 @@
 ### 보드 안의 모델
 
 - **받아쓰기:** SenseVoice. 받아 적은 글에 숫자가 있으면 Dolphin으로 같은 소리를 한 번 더 받아 적어 숫자 자리만 바꿔 끼웁니다.
-- **대화 모델:** Llama 3.2 1B Instruct에 기능별 특수 토큰을 더해 전체 학습했습니다. 학습 데이터 77,250문장, 최종 시험지 정답률 96.4%입니다. 마음AI의 w8a16 양자화로 보드 NPU에서 실행합니다.
-- **목소리:** Qwen3-TTS로 만든 녹음으로 VITS를 학습해 보드에서 실행합니다.
+- **대화 모델:** Llama 3.2 1B Instruct에 기능별 특수 토큰을 더해 전체 학습했습니다. 최종 모델은 24번째 학습(학습 데이터 102,414문장, 8에폭 중 4에폭)이고, 학습 자료와 따로 만든 최종 시험지 1,098문장에서 97.45%를 맞혔습니다. 마음AI의 w8a16 양자화로 보드 NPU에서 실행하며, 보드 NPU에서도 97.27%입니다.
+- **목소리:** Qwen3-TTS로 만든 녹음으로 VITS를 학습해 보드에서 실행합니다. 숫자가 없는 고정 대답 157개는 Qwen3-TTS 녹음 중 고른 것을 그대로 재생합니다(`board-app/app/src/main/assets/tts_fixed/`).
 
 ### 문서와 자료
 
@@ -39,8 +39,13 @@
 | --- | --- |
 | 상세설계서 | `docs/system-design.md` |
 | 연결 규격 | `docs/interfaces/` |
-| 개발문서 6종(요구사항 정의서, 아키텍처 설계서, 모델 설계 및 최적화 문서, API 및 인터페이스 정의서, 테스트 계획서 및 결과 보고서, 배포 및 통합 가이드) | `docs/deliverables/` |
-| 최종 발표 자료 | `docs/presentations/` |
+| 01 요구사항 정의서 | [`docs/deliverables/[7]3팀(잘자요) 01 요구사항 정의서.pdf`](<docs/deliverables/[7]3팀(잘자요) 01 요구사항 정의서.pdf>) |
+| 02 아키텍처 설계서 | [`docs/deliverables/[7]3팀(잘자요) 02 아키텍처 설계서.pdf`](<docs/deliverables/[7]3팀(잘자요) 02 아키텍처 설계서.pdf>) |
+| 03 모델 설계 및 최적화 문서 | [`docs/deliverables/[7]3팀(잘자요) 03 모델 설계 및 최적화 문서.pdf`](<docs/deliverables/[7]3팀(잘자요) 03 모델 설계 및 최적화 문서.pdf>) |
+| 04 API 및 인터페이스 정의서 | [`docs/deliverables/[7]3팀(잘자요) 04 API 및 인터페이스 정의서.pdf`](<docs/deliverables/[7]3팀(잘자요) 04 API 및 인터페이스 정의서.pdf>) |
+| 05 테스트 계획서 및 결과 보고서 | [`docs/deliverables/[7]3팀(잘자요) 05 테스트 계획서 및 결과 보고서.pdf`](<docs/deliverables/[7]3팀(잘자요) 05 테스트 계획서 및 결과 보고서.pdf>) |
+| 06 배포 및 통합 가이드 | [`docs/deliverables/[7]3팀(잘자요) 06 배포 및 통합 가이드.pdf`](<docs/deliverables/[7]3팀(잘자요) 06 배포 및 통합 가이드.pdf>) |
+| 최종 발표 자료 | [`docs/presentations/[7]3팀(잘자요)최종발표_1208.pdf`](<docs/presentations/[7]3팀(잘자요)최종발표_1208.pdf>) |
 | AI 학습·평가 안내 | `ai/README.md` |
 | 시연 화면 에셋 출처·라이선스 | `demo-web/ASSET_CREDITS.md` |
 | 외부 모델·코드 라이선스 | `ai/licenses/` |

@@ -33,7 +33,8 @@ class Spec(json: String) {
     private fun kind(v: Any): Any = if (v is JSONArray) (0 until v.length()).map { v.getString(it) } else v as String
 
     /** 형식이 맞으면 Command, 틀리면 오류 문장을 돌려준다 */
-    fun parse(out: String): Result {
+    fun parse(out0: String): Result {
+        val out = legacyReserve(out0)
         val m = PAT.matchEntire(out) ?: return Result.Bad("토큰·끝 토큰 형식 불일치")
         if (!out.endsWith(end)) return Result.Bad("끝 토큰 없음")
         val tok = m.groupValues[1]; val body = m.groupValues[2]
@@ -64,7 +65,7 @@ class Spec(json: String) {
             if (g("time") == "none" && tt !in setOf("none", "earlier", "later", "keep")) return "시각이 없는데 absolute·relative"
             if (tt in setOf("relative", "earlier", "later") && g("ampm") != "none") return "걸리는 시간인데 ampm이 있음"
         }
-        if (cmd == "change_reserve" && tt !in setOf("absolute", "none", "keep") && g("date") != "none") return "예약 변경 날짜 오류"
+        if (cmd == "reserve" && tt in setOf("earlier", "later") && g("date") != "none") return "예약 앞당기기·늦추기 날짜 오류"
         if (g("until") != "none" && g("period") != "none") return "until과 period를 함께 씀"
         // 11/04: 알람 바꾸기 범위는 once·always·none(말하지 않음). 날짜만 있으면 none이고 보드가 묻는다(10/17 "날짜가 있으면 once"를 바꿈)
         if (kv["amount"] == "small" && kv["amount_type"] != "delta") return "조금은 delta"
@@ -114,6 +115,7 @@ class Spec(json: String) {
             "set_angle" -> v.isNotEmpty() && v.all(Char::isDigit) && v.toInt() in 0..90
             // 11/11 규격(17차): 자세 이름과 숫자 하나만 말하면 말하지 않은 쪽은 none(보드가 두 각도를 묻는다)
             "set_angle_none" -> v == "none" || (v.isNotEmpty() && v.all(Char::isDigit) && v.toInt() in 0..90)
+            "set_angle_move" -> v in setOf("none", "max", "small", "large") || (v.isNotEmpty() && v.all(Char::isDigit) && v.toInt() in 0..90)
             "target" -> v == "none" || v == "all" || isTime(v)
             "period" -> v == "none" || (v.all(Char::isDigit) && v.toInt() in 1..60)
             "skip_date" -> v == "this_weekend" || v == "none" || isDate(v)
@@ -155,6 +157,10 @@ class Spec(json: String) {
         /** v0.8 모델(7차·8차)이 낸 skip·disable 출력을 v0.9 skip으로 옮긴다. 이미 v0.9이거나 다른 출력이면 그대로 돌려준다.
          *  하루를 가리키는 기간(오늘까지, 시작일+하루, 시작일=끝날)은 date 하나로 맞춘다(ai 변환 convert_v09.py와 같음) */
         fun upgrade(out: String): String {
+            // 11/23 규격(23차)에서 set_angles에 amount_type(target/up/down)을 더했다. 22차까지의 모델 출력에는 없으니 그 각도로(target) 받는다
+            if ("command=set_angles" in out && "amount_type=" !in out && "head_type=" !in out) return upgrade(out.replace(", confirm=", ", amount_type=target, confirm="))
+            // 11/24 규격(24차 경계 12)에서 amount_type 한 칸을 head_type·leg_type 두 칸으로 나눴다. 23차 모델 출력은 같은 값을 두 칸에 받는다
+            SA_OLD.matchEntire(out)?.let { return upgrade("${it.groupValues[1]}, head_type=${it.groupValues[2]}, leg_type=${it.groupValues[2]}${it.groupValues[3]}") }
             // 11/11 규격(17차)에서 조절 방향 context_up을 없앴다. 옛 모델 출력은 보드가 원래 하던 대로 올리기(up)로 받는다
             if ("direction=context_up" in out) return upgrade(out.replace("direction=context_up", "direction=up"))
             // 11/10 규격에서 알람 repeat=once를 없앴다(한 번 알람은 repeat=none). 20차 학습 자료에도 24줄 남아 있어 모델이 낼 수 있다(11/14 확인)
@@ -163,7 +169,7 @@ class Spec(json: String) {
             OLD_RESET.matchEntire(out)?.let { return "<maum_0>(command=reset_default, purpose=${it.groupValues[1]}, to=factory, confirm=${it.groupValues[2]})<maum_end>" }
             // 11/04~11/09 모델의 object(saved/unclear) 칸은 처음 값으로 되돌리기다(11/09 object 갈림 없앰)
             OBJ_RESET.matchEntire(out)?.let { return "<maum_0>(command=reset_default, purpose=${it.groupValues[1]}, to=factory, confirm=${it.groupValues[2]})<maum_end>" }
-            // 11/09 이전 모델의 지금 각도 묻기 part=both는 none과 같은 동작이라 none으로 받는다(11/09)
+            // 11/09 이전 모델의 지금 각도 묻기 part=both는 none과 같은 동작이라 none으로 받는다(11/09 "하나로 통일해")
             // 11/10: tell_angles에 자세(purpose) 칸, tell_alarms에 종류(target_type) 칸을 더했다. 옛 꼴은 none을 붙여 받는다.
             // 13차가 낸 자세 각도 묻기(part=read 등, 옛 규격에서도 형식 오류)는 purpose로 옮긴다
             OLD_ANGLES.matchEntire(out)?.let {
@@ -208,6 +214,7 @@ class Spec(json: String) {
         private val OBJ_RESET = Regex("<maum_0>\\(command=reset_default, purpose=(\\w+), object=(?:saved|unclear), confirm=(yes|no)\\)<maum_end>")
         private val OLD_ANGLES = Regex("<maum_4>\\(command=tell_angles, part=(\\w+)\\)<maum_end>")
         private val OLD_ALARMS = Regex("<maum_4>\\(command=tell_alarms, date=([\\w+]+), days=([\\w+]+)\\)<maum_end>")
+        private val SA_OLD = Regex("^(<maum_0>\\(command=set_angles, .*), amount_type=(\\w+)(, confirm=.*)$")
         private val OLD_TARGET = Regex("<maum_0>\\(command=adjust, part=(\\w+), direction=(up|down|same|context_up), amount=(\\w+), amount_type=target(.*)\\)<maum_end>")
         private val PAT = Regex("^<(maum_[0-4]|General_Conversation)>\\((.*)\\)<maum_end>$")
         private val PAIR = Regex("\\w+=[A-Za-z0-9_:+\\-]+")
@@ -215,4 +222,15 @@ class Spec(json: String) {
         private val ORDER = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         private val DAYS = ORDER.toSet()
     }
+}
+
+/** 11/23(24차, 규칙표 11-64): 예약 셋을 reserve 하나로 합쳤다. 옛 꼴(change_reserve·change_reserve_purpose)이 오면 같은 뜻의 reserve로 읽는다 */
+fun legacyReserve(o: String): String {
+    val cr = Regex("""^<maum_0>\(command=change_reserve, purpose=(\w+), date=([\w+]+), ampm=(\w+), time=([\w:]+), time_type=(\w+), confirm=(\w+)\)<maum_end>$""").matchEntire(o)
+    if (cr != null) { val (p, d, a, t, tt, c) = cr.destructured
+        return "<maum_0>(command=reserve, purpose=$p, date=$d, ampm=$a, time=$t, time_type=${if (tt == "keep") "none" else tt}, confirm=$c)<maum_end>" }
+    val cp = Regex("""^<maum_0>\(command=change_reserve_purpose, target=\w+, purpose=(\w+), confirm=(\w+)\)<maum_end>$""").matchEntire(o)
+    if (cp != null) { val (p, c) = cp.destructured
+        return "<maum_0>(command=reserve, purpose=$p, date=none, ampm=none, time=none, time_type=none, confirm=$c)<maum_end>" }
+    return o
 }

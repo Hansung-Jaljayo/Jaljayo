@@ -1,0 +1,21 @@
+# 학습 설정. 마음AI 특강 S05 train.yaml 값을 따릅니다(80GB GPU 1장 기준)
+# 특강과 다른 것: deepspeed는 구성을 단순하게 하려고 뺐고(80GB 1장이면 없어도 들어간다고 봄, 첫 학습에서 메모리 확인), flash attention 대신 PyTorch 기본(sdpa)을 씁니다
+model: ai/train/models/base      # prepare_model.py로 만든 모델
+dataset: ai/data/datasets/v0.6   # 3차 학습: 학습 10,600(말투 추가분 1,746 + 약점 보강 600), 가장 긴 글 1,370토큰, 잘림 0. 2차 v06-1은 학습 10,000, 1차 v04-1은 v0.4
+learning_rate: 5.0e-5
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 1328                  # 166걸음 × 8번. 안 적으면 Trainer가 남은 묶음을 빼고 1,320으로 계산해 8번째 반복이 끝까지 안 돈다
+                                 # (2차 v06-1은 1,248에서 끊겨 8번째가 157걸음 중 151걸음만 돎). 실제 숫자는 시작 화면에서 확인
+                                 # 첫 반복 뒤 멈췄다 이어 가면(--pause_after_epoch, --resume) 이어 갈 위치를 165걸음 기준으로 잘못 잡으니 한 번에 돌린다
+per_device_train_batch_size: 16  # 특강은 32. 1차 글(가장 긴 것 1,273토큰)로 32면 80GB를 넘음(2026-10-17 서버 측정). 3차 글은 가장 긴 것 1,370토큰이라 메모리를 30걸음 측정으로 확인
+gradient_accumulation_steps: 4   # 16 × 4 = 한 걸음에 64문장(특강 32 × 2와 같음). 학습 10,600개 = 663묶음. 반복 끝에 남은 묶음도 한 걸음으로 쳐서 반복 한 번에 166걸음
+precision: fp16
+max_seq_len: 2048
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 10
+eval_batch_size: 64              # 개발 채점할 때 한 번에 만드는 문장 수
+save_dtype: bfloat16             # best 모델을 저장할 때 숫자 형식(원래 Llama와 같음)

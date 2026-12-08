@@ -1,0 +1,22 @@
+# 4차용 별도 설정: 학습 10813, 개발 1100. 실제 실행은 아직 하지 않음.
+# 단일 GPU: ceil(10813/16)=676묶음, 4묶음/걸음 = 169걸음/반복, 8반복 = 1352. 시작 로그로 확인.
+# 함수 설명 유지. 서버에는 train_text.jsonl, dev_text.jsonl, manifest.json만 전달.
+model: ai/train/models/base
+dataset: ai/data/datasets/v0.7-context-stop-1020
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_ratio: 0.01
+num_train_epochs: 8
+max_steps: 30
+per_device_train_batch_size: 16
+gradient_accumulation_steps: 4
+precision: fp16
+max_seq_len: 2048
+seed: 777
+gradient_checkpointing: true
+attn_implementation: sdpa
+logging_steps: 5
+eval_batch_size: 64
+save_dtype: bfloat16
+schema: v0.7
+schema_revision: context-stop-2026-10-20

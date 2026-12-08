@@ -81,7 +81,7 @@ class HospitalBedsTest {
         assertFalse(full.ok()); assertEquals("201호 1번에는 이미 침대가 있어요", full.getString("reason"))
         // 다른 보드의 침대
         val other = h(b, "간호사", "admin-add", JSONObject().put("qr", "jaljayo://bed/ZZZZ-1").put("room", "202호").put("no", 1))
-        assertEquals("이 보드의 침대가 아니에요", other.getString("reason"))
+        assertEquals(HospitalBeds.NOT_MINE, other.getString("reason"))
         // 고유 번호를 직접 넣어도(소문자도) 받는다
         val ok = h(b, "간호사", "admin-add", JSONObject().put("qr", id(b, 2).lowercase()).put("room", "202호").put("no", 3))
         assertTrue(ok.ok())
@@ -89,7 +89,7 @@ class HospitalBedsTest {
         assertEquals(id(b, 2), bed.getString("id")); assertEquals("202호", bed.getString("room")); assertEquals(3, bed.getInt("no")); assertTrue(bed.isNull("name"))
         // 이미 등록된 침대
         val again = h(b, "간호사", "admin-add", qr(b, 2).put("room", "203호").put("no", 1))
-        assertEquals("이미 등록된 침대예요(202호 3번)", again.getString("reason"))
+        assertEquals("이미 병원에 등록된 침대예요(202호 3번). 자리를 바꾸려면 침대 목록에서 이 침대를 눌러 옮겨 주세요", again.getString("reason"))
         assertTrue(b.unplaced().isEmpty())
         // 잘못된 칸
         assertEquals(AppApi.BAD, h(b, "간호사", "admin-add", qr(b, 1).put("room", "").put("no", 1)).getString("reason"))
@@ -99,8 +99,8 @@ class HospitalBedsTest {
         val b = named(beds())
         val taken = h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 1)).put("room", "201호").put("no", 2))
         assertFalse(taken.ok()); assertEquals("201호 2번에는 이미 침대가 있어요", taken.getString("reason"))
-        // 보기용 침대가 있는 자리도 찬 자리
-        assertEquals("202호 1번에는 이미 침대가 있어요", h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 1)).put("room", "202호").put("no", 1)).getString("reason"))
+        // 11/26: 보기용 침대(202·203·205호)를 뺐다. 보기용 침대 자리가 찬 자리인지 보던 줄은 SAMPLES가 있을 때만
+        if (HospitalBeds.SAMPLES.isNotEmpty()) assertEquals("202호 1번에는 이미 침대가 있어요", h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 1)).put("room", "202호").put("no", 1)).getString("reason"))
         // 포도를 206호로 옮기고, 사과 침대를 206호로 옮겨도 이름이 겹치지 않으면 그대로
         assertTrue(h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 2)).put("room", "206호").put("no", 1)).ok())
         val apple = h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 1)).put("room", "206호").put("no", 2))
@@ -116,7 +116,7 @@ class HospitalBedsTest {
         // 목록에 없는 침대
         h(b, "간호사", "admin-remove", JSONObject().put("bed", id(b, 2)))
         assertEquals(HospitalBeds.NOT_PLACED, h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 2)).put("room", "203호").put("no", 1)).getString("reason"))
-        assertEquals("이 보드의 침대가 아니에요", h(b, "간호사", "admin-move", JSONObject().put("bed", "ZZZZ-9").put("room", "203호").put("no", 1)).getString("reason"))
+        assertEquals(HospitalBeds.NOT_MINE, h(b, "간호사", "admin-move", JSONObject().put("bed", "ZZZZ-9").put("room", "203호").put("no", 1)).getString("reason"))
     }
 
     @Test fun endClearsNameAndDisconnectsPatient() {
@@ -142,7 +142,7 @@ class HospitalBedsTest {
         b.hello("환자폰", id(b, 3))
         val out = b.handle("간호사", "admin-remove", JSONObject().put("bed", id(b, 3)), true, true)!!
         assertEquals(listOf("환자폰"), out.close); assertEquals(listOf("딸기"), out.clear)
-        assertEquals("이 보드의 침대가 아니에요", h(b, "간호사", "admin-remove", JSONObject().put("bed", "ZZZZ-1")).getString("reason"))
+        assertEquals(HospitalBeds.NOT_MINE, h(b, "간호사", "admin-remove", JSONObject().put("bed", "ZZZZ-1")).getString("reason"))
     }
 
     @Test fun saveSettings() {
@@ -169,7 +169,7 @@ class HospitalBedsTest {
         val home = h(b, "폰", "bed-find", qr(b, 1), ward = false)
         assertTrue(home.ok()); assertFalse(home.getBoolean("ward")); assertEquals("잘자요", home.getString("name"))
         assertEquals("잘자요", h(b, "폰", "bed-register", qr(b, 1), ward = false).getString("name"))
-        assertEquals("이 보드의 침대가 아니에요", h(b, "폰", "bed-find", JSONObject().put("qr", "jaljayo://bed/ZZZZ-1")).getString("reason"))
+        assertEquals(HospitalBeds.NOT_MINE, h(b, "폰", "bed-find", JSONObject().put("qr", "jaljayo://bed/ZZZZ-1")).getString("reason"))
         val f = h(b, "폰1", "bed-find", qr(b, 2))
         assertTrue(f.ok()); assertEquals(id(b, 2), f.getString("id")); assertTrue(f.getBoolean("ward")); assertTrue(f.getBoolean("placed"))
         assertEquals("201호", f.getString("room")); assertEquals(2, f.getInt("no")); assertEquals("포도", f.getString("name")); assertFalse(f.getBoolean("taken"))
@@ -187,7 +187,7 @@ class HospitalBedsTest {
         h(b, "간호사", "admin-remove", JSONObject().put("bed", id(b, 3)))
         val nf = h(b, "폰3", "bed-find", qr(b, 3))
         assertTrue(nf.ok()); assertFalse(nf.getBoolean("placed")); assertTrue(nf.isNull("room")); assertTrue(nf.isNull("no")); assertTrue(nf.isNull("name"))
-        assertEquals("병원 관리자가 먼저 이 침대를 등록해야 해요", h(b, "폰3", "bed-register", qr(b, 3).put("replace", false)).getString("reason"))
+        assertEquals(HospitalBeds.NOT_PLACED_YET, h(b, "폰3", "bed-register", qr(b, 3).put("replace", false)).getString("reason"))
     }
 
     // 시연 병실(201호) 밖의 침대는 이름을 바꿔도 같은 칸이 그 이름으로 대답한다
@@ -197,7 +197,7 @@ class HospitalBedsTest {
         assertTrue(h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 1)).put("room", "204호").put("no", 1)).ok())
         assertTrue(h(b, "간호사", "admin-move", JSONObject().put("bed", id(b, 2)).put("room", "204호").put("no", 2)).ok())
         assertTrue(h(b, "폰", "bed-register", qr(b, 1).put("replace", false)).ok())
-        assertEquals("같은 병실에서 이미 쓰는 이름이에요", h(b, "폰", "name-save", JSONObject().put("name", "포도")).getString("reason"))
+        assertEquals(HospitalBeds.SAME_ROOM, h(b, "폰", "name-save", JSONObject().put("name", "포도")).getString("reason"))
         assertEquals(AppApi.BAD, h(b, "폰", "name-save", JSONObject().put("name", "사과나무")).getString("reason"))
         val out = b.handle("폰", "name-save", JSONObject().put("name", "키위"), false, true)!!
         assertTrue(out.reply.ok()); assertTrue(out.names)

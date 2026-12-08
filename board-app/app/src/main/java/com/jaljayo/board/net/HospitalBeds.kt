@@ -77,9 +77,11 @@ class HospitalBeds<C>(private val file: File?, androidId: String, keys: List<Str
             // 가정용은 예전 답 그대로입니다(병원 목록이 없음)
             "bed-find" -> if (!ward) Out(ok().put("taken", false).put("ward", false).put("name", "잘자요")) else if (isRoomQr(b)) roomFind() else find(c, b)
             "bed-register" -> if (!ward) Out(ok().put("ward", false).put("name", "잘자요")) else if (isRoomQr(b)) roomRegister(c) else register(c, b)
-            "name-save" -> if (!ward) Out(no(NOT_WARD)) else nameSave(c, b)
+            "name-save" -> if (!ward) Out(no(NOT_WARD).put("ward", false)) else nameSave(c, b)   // 11/25: 가정용이면 ward=false를 붙여, 폰이 이름 고르기를 건너뛰고 끝낸다
             // 11/19 데모 시연 "첫 화면에서 시작하기": 이 폰이 붙은 침대의 사용을 끝냅니다(admin-end와 같되 자기 침대만, 관리자 로그인 없이)
             "bed-release" -> release(c)
+            // 11/26: 폰이 이름 고르기를 열 때 지금 쓸 수 없는 이름을 묻는다(같은 병실의 다른 침대 이름). 앱을 다시 켜면 등록 때 받은 목록이 없어 "사용 중"이 안 보였다
+            "names-used" -> if (!ward) Out(ok().put("used", JSONArray())) else Out(ok().put("used", JSONArray(namesUsed(c))))
             else -> null
         }
     }
@@ -87,7 +89,7 @@ class HospitalBeds<C>(private val file: File?, androidId: String, keys: List<Str
     private fun add(b: JSONObject): Out<C> {
         val s = slotOfQr(b.optString("qr", "")) ?: return Out(no(NOT_MINE))
         val room = roomOf(b) ?: return Out(no(BAD)); val no = noOf(b) ?: return Out(no(BAD))
-        if (s.placed) return Out(no("이미 등록된 침대예요(${s.room} ${s.no}번)"))
+        if (s.placed) return Out(no("이미 병원에 등록된 침대예요(${s.room} ${s.no}번). 자리를 바꾸려면 침대 목록에서 이 침대를 눌러 옮겨 주세요"))
         if (taken(room, no, s.id)) return Out(no(occupied(room, no)))
         val ns = put(s.copy(room = room, no = no, name = null))
         return Out(ok().put("bed", bedJson(ns)), names = true)
@@ -245,6 +247,12 @@ class HospitalBeds<C>(private val file: File?, androidId: String, keys: List<Str
     private fun slotOfQr(qr: String): Slot? = slot(idOfQr(qr))
     private fun placed() = slots.filter { it.placed }.sortedWith(compareBy({ it.room }, { it.no }))
     private fun taken(room: String, no: Int, except: String) = slots.any { it.id != except && it.room == room && it.no == no }
+    private fun namesUsed(c: C): List<String> {
+        val cur = patients[c] ?: return emptyList()
+        if (cur == board || virtualName(cur) != null || slot(cur)?.let { !it.sample && it.room == DEMO_ROOM } == true) return roomUsed(c).distinct()
+        val s = slot(cur) ?: return emptyList()
+        return s.room?.let { usedIn(it, except = s.id) } ?: emptyList()
+    }
     private fun usedIn(room: String, except: String) = slots.filter { it.id != except && it.room == room && it.name != null }.map { it.name!! }
     private fun occupied(room: String, no: Int) = "$room ${no}번에는 이미 침대가 있어요"
     private fun rooms() = (ROOMS + slots.mapNotNull { it.room }).distinct()
@@ -288,20 +296,21 @@ class HospitalBeds<C>(private val file: File?, androidId: String, keys: List<Str
         const val QR_PREFIX = "jaljayo://bed/"
         const val DEMO_ROOM = "201호"
         // 11/19: 시연 처음 값의 판. 바꾸면 예전 파일의 칸을 새 처음 값으로 다시 만듭니다
-        const val SEED = 3
+        const val SEED = 4   // 11/26: 보기용 침대(202·203·205호)를 뺌
         // 보기용 침대(호실, 번호, 이름). 병원 관리 목록이 비어 보이지 않게 일부만. 다른 병실이라 사과·포도와 겹쳐도 됩니다
-        val SAMPLES = listOf(Triple("202호", 1, "바나나"), Triple("202호", 2, "사과"), Triple("203호", 1, "포도"), Triple("203호", 2, "키위"), Triple("205호", 1, "복숭아"))
+        // 11/26: 병원 관리 침대 목록은 시연 침대 셋(201호 1번 사과·2번 포도·3번 딸기)만. 어느 QR로 연결해도 나머지 둘은 이미 등록된 침대다
+        val SAMPLES = emptyList<Triple<String, Int, String>>()
         // 폰 앱의 호실 목록(hospital.ts ROOMS)과 같습니다. 등록된 침대의 호실이 여기에 없으면 뒤에 붙입니다
         val ROOMS = listOf(2, 3).flatMap { f -> (1..8).map { "${f}0${it}호" } }
         const val NOT_ADMIN = AdminPass.NOT_ADMIN
-        const val NOT_MINE = "이 보드의 침대가 아니에요"
-        const val NOT_PLACED_YET = "병원 관리자가 먼저 이 침대를 등록해야 해요"
-        const val SAME_ROOM = "같은 병실에서 이미 쓰는 이름이에요"
+        const val NOT_MINE = "이 QR로는 침대를 찾을 수 없어요. 연결하려는 침대 화면에 보이는 QR을 다시 찍어 주세요"
+        const val NOT_PLACED_YET = "아직 병원에 등록되지 않은 침대예요. 간호사에게 침대 등록을 부탁해 주세요"
+        const val SAME_ROOM = "같은 병실의 다른 침대가 이미 쓰는 이름이에요. 다른 이름을 골라 주세요"
         // 아래 이유는 규격에 문장이 정해져 있지 않아 보드에서 정한 것입니다
-        const val NOT_PLACED = "병원 목록에 없는 침대예요"
-        const val NOT_WARD = "병원용 침대가 아니에요"
-        const val TAKEN = "다른 폰이 이 침대를 쓰고 있어요"
-        const val NOT_REGISTERED = "먼저 침대를 등록해 주세요"
+        const val NOT_PLACED = "병원 침대 목록에 없는 침대예요. 병원 관리 → 침대 추가에서 먼저 등록해 주세요"
+        const val NOT_WARD = "이 침대는 가정용으로 설정되어 있어요. 침대 화면 위쪽에서 병원용으로 바꾼 뒤 다시 해 주세요"
+        const val TAKEN = "다른 사람 폰이 이 침대에 연결되어 있어요"
+        const val NOT_REGISTERED = "아직 이 폰에 연결된 침대가 없어요. 침대 화면의 QR을 찍어 먼저 연결해 주세요"
         const val BAD = AppApi.BAD
 
         /** QR 글(jaljayo://bed/<id>?h=<주소>)이나 직접 넣은 글(<id>@<주소>, <id>)에서 고유 번호만 꺼냅니다. ? 뒤와 @ 뒤(보드 주소)는 무시합니다 */

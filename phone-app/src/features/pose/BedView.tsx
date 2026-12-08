@@ -24,8 +24,8 @@ type Inject = (js: string) => void;
 let inject: Inject | null = null;
 export const bed3d = {
   // 그 각도까지 ms 동안
-  move: (head: number, leg: number, ms: number) =>
-    inject?.(`window.moveBed&&window.moveBed(${head},${leg},${ms});true;`),
+  move: (head: number, leg: number, ms: number, linear = false) =>
+    inject?.(`window.moveBed&&window.moveBed(${head},${leg},${ms},${linear});true;`),
   // ±를 누르는 동안 1초에 15도씩
   hold: (part: "head" | "leg", dir: number) =>
     inject?.(`window.holdBed&&window.holdBed('${part}',${dir});true;`),

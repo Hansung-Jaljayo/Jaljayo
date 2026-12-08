@@ -134,7 +134,7 @@ class AlarmTest {
         nowMs += 5 * 60_000L
         val again = brain.dueAlarm(d.state); assertNotNull(again!!.state.ringing)
         val b = brain.alarmButton(again.state)!!
-        assertEquals("좋은 아침이에요 알람을 끌게요", b.say); assertNull(b.state.ringing)
+        assertEquals("알람을 껐어요", b.say); assertNull(b.state.ringing)
     }
 
     @Test fun questionAlarm() {
@@ -148,7 +148,7 @@ class AlarmTest {
         assertTrue(wrong.say.startsWith("다시 생각해 보세요"))
         // 11/03: 말에 없는 숫자는 판정하지 않으므로 정답 숫자를 실제로 말한다
         val ok = say(b.state, "정답은 " + com.jaljayo.board.brain.Brain.sino(q.first + q.second), "<maum_2>(type=number, value=${q.first + q.second})<maum_end>")
-        assertEquals("정답이에요. 좋은 아침이에요 알람을 끌게요", ok.say); assertNull(ok.state.ringing)
+        assertEquals("정답이에요. 알람을 껐어요", ok.say); assertNull(ok.state.ringing)
     }
 
     @Test fun askTimeAndAlarms() {
@@ -200,6 +200,6 @@ class AlarmTest {
         val f = say(s, "처음 자세로 돌려", "<maum_0>(command=undo, confirm=no, part=none, destination=factory)<maum_end>")
         assertEquals(Angles(0.0, 0.0), f.state.target); assertEquals("처음 자세로 돌아갔어요", f.state.after)
         assertEquals("이십사 시간 뒤에 잠 자세로 바꾸도록 예약했어요", say(BedState(), "스물네 시간 뒤에 잠 자세", "<maum_0>(command=reserve, purpose=sleep, date=none, ampm=none, time=24:00, time_type=relative, confirm=no)<maum_end>").say)
-        assertEquals("자세 예약은 지금부터 24시간 이내로만 설정할 수 있어요", say(BedState(), "이틀 뒤에 티비 자세", "<maum_3>(reason=reservation_time_exceeded)<maum_end>").say)
+        assertEquals("자세 예약은 지금부터 이십사 시간 이내로만 설정할 수 있어요", say(BedState(), "이틀 뒤에 티비 자세", "<maum_3>(reason=reservation_time_exceeded)<maum_end>").say)
     }
 }
